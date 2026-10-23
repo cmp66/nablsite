@@ -3,7 +3,7 @@ django
 flake8
 kolo
 pre-commit
-psycopg
+psycopg[binary]
 pybaseball
 python-decouple
 tabulate
