@@ -1,0 +1,31 @@
+[project]
+name = "nablsite"
+version = "0.1.0"
+description = "Main site for all things NABL"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "django",
+    "psycopg[binary]",
+    "pybaseball",
+    "python-decouple",
+    "tabulate",
+    "unidecode",
+    "xlrd",
+]
+
+[dependency-groups]
+dev = [
+    "black",
+    "flake8",
+    "pre-commit",
+]
+
+[tool.uv]
+package = false
+required-version = ">=0.13"
+exclude-newer = "7 days"
+
+[tool.black]
+line-length = 88
+target-version = ["py314"]

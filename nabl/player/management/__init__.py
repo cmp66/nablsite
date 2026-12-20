@@ -23,18 +23,18 @@ class PlayerManager:
     def __init__(self):
         # self.lahman_data = lahman.download_lahman() if load_lahman else None
         self.people = (
-            pd.read_csv("../files/lahman/People.csv")
-            if path.exists("../files/lahman/People.csv")
+            pd.read_csv("../files/lahman/people.csv")
+            if path.exists("../files/lahman/people.csv")
             else None
         )
         self.batting = (
-            pd.read_csv("../files/lahman/Batting.csv")
-            if path.exists("../files/lahman/Batting.csv")
+            pd.read_csv("../files/lahman/batting.csv")
+            if path.exists("../files/lahman/batting.csv")
             else None
         )
         self.fielding = (
-            pd.read_csv("../files/lahman/Fielding.csv")
-            if path.exists("../files/lahman/Fielding.csv")
+            pd.read_csv("../files/lahman/fielding.csv")
+            if path.exists("../files/lahman/fielding.csv")
             else None
         )
 
@@ -119,7 +119,7 @@ class PlayerManager:
         return player["POS"].iloc[0]
 
     def get_player_batting(self, lahman_id):
-        if self.lahman_data is None:
+        if self.batting is None:
             return None
         player = self.batting.query(f'playerID == "{lahman_id}"')
         if player.empty:
