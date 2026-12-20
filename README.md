@@ -13,24 +13,36 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 uv sync
 
 # configure secrets
-cp .env.example .env     # then set SECRET_KEY
+# Generate a local Django secret once (keep an existing .env).
+if [ ! -e .env ]; then
+    (umask 077; uv run python -c 'from secrets import token_urlsafe; print("SECRET_KEY=" + token_urlsafe(64))' > .env)
+fi
 
 # enable the git hooks
 uv run pre-commit install
 ```
 
-The database is configured through the Postgres service `nablprod` (`pg_service.conf`)
-and `~/.pgpass`, which are not part of this repo. `manage.py check` works without a
-database; anything that touches the DB needs them.
+The database is configured through the PostgreSQL service `nablprod` and `~/.pgpass`.
+Define the service in `~/.pg_service.conf` or in the repository's ignored `.pg_service.conf`.
+For an existing SSH tunnel, use the tunnel's local host and port and the matching database
+and username from `.pgpass`. Keep the password in `.pgpass`. The startup script uses the
+repository-local service file when present, or respects an explicit `PGSERVICEFILE`.
+`manage.py check` works without a database connection.
 
 ## Running
 
 Run Django commands from the `nabl/` directory (code uses `../files/...` relative paths):
 
 ```bash
-cd nabl
-uv run python manage.py runserver
+# From the repository root, after establishing the SSH tunnel:
+./nabl/bin/django-start.sh
+
+# Optional: specify a different local HTTP port.
+./nabl/bin/django-start.sh 127.0.0.1:8001
 ```
+
+The script starts with `nabl.settings` (the deployed database service). For a separate
+development database, pass `--settings=nabl.settings_dev` and configure `nabldev`.
 
 ## Dependencies
 

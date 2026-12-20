@@ -82,7 +82,7 @@ DATABASES = {
         "ENGINE": "django.db.backends.postgresql",
         "OPTIONS": {
             "service": "nabldev",
-            "passfile": "/home/wahoo/.pgpass",
+            "passfile": "~.pgpass",
         },
     }
 }
