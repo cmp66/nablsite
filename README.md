@@ -97,10 +97,21 @@ The league, draft and stats apps have squashed initial migrations that build the
 managed tables on a clean database. Django recognizes these replacements on a
 historical database when all the original migrations are recorded as applied.
 Keep the original migrations during the transition. Apply and rehearse migrations
-on an isolated restored copy before making production schema changes. The clean
-migration schema follows Django's historical model state. Legacy-only tables,
-unmanaged Rotowire tables and other historical schema differences still require
-reconciliation before tests can cover those workflows.
+on an isolated restored copy before making production schema changes. The schema reconciliation migrations also adopt the historical assignments, admin
+statistics and Rotowire tables, creating them on clean installations. They align
+column widths, nullability, defaults, primary keys, unique constraints and foreign
+keys with the Django models. Existing player, team, transaction and statistics
+identifiers are preserved.
+
+During migration, draft picks and game pitchers with player ID zero are converted
+to SQL NULL (the legacy missing-player code). Draft forfeiture remains identified
+by ownership by the historical Pass team (team ID 0). An owned pick with no
+selected player remains an unselected pick. All other historical records are
+retained, including news referencing removed players and unusual reporting seasons.
+Run these migrations with legacy writers stopped and keep the verified pre-migration
+backup for rollback. The historical news player reference remains unconstrained
+pending reconciliation of removed player IDs. Historical query indexes are retained
+on restored databases.
 
 Standalone maintenance scripts may default to production settings. Set
 `DJANGO_SETTINGS_MODULE=nabl.settings_dev` before using scripts that initialize Django

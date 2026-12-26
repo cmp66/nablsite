@@ -67,8 +67,8 @@ class Phonenumbers(models.Model):
         on_delete=models.CASCADE,
         db_column="memberid",
     )
-    phonenumber = models.CharField(max_length=25)
-    workorhome = models.CharField(max_length=2)
+    phonenumber = models.CharField(max_length=255)
+    workorhome = models.CharField(max_length=1)
 
     class Meta:
         db_table = "phonenumbers"
@@ -94,8 +94,8 @@ class Emailaddresses(models.Model):
     memberid = models.ForeignKey(
         Members, on_delete=models.CASCADE, db_column="memberid"
     )
-    address = models.CharField(max_length=64)
-    primaryaddress = models.CharField(max_length=2)
+    address = models.CharField(max_length=255)
+    primaryaddress = models.CharField(max_length=1)
 
     class Meta:
         db_table = "emailaddresses"
@@ -153,6 +153,8 @@ class Teams(models.Model):
         return f"{self.city} {self.nickname}"
 
 
+# NABL seasons run May through the following January. January is stored
+# as 13 so numeric month ordering keeps the season in chronological order.
 MONTH_CHOICES = (
     (5, "May"),
     (6, "Jun"),
@@ -165,10 +167,12 @@ MONTH_CHOICES = (
     (13, "Jan"),
 )
 
+# Separate index for a series within its scheduled month.
 MONTHIDX_CHOICES = (
     (1, "1"),
     (2, "2"),
     (3, "3"),
+    (4, "4"),
 )
 
 

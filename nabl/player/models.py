@@ -7,6 +7,7 @@ class Transactions(models.Model):
     id = models.AutoField(primary_key=True)
     type = models.IntegerField()
     transdate = models.DateTimeField()
+    # Year-change and season-start transactions store a season in team1.
     team1 = models.IntegerField()
     team2 = models.IntegerField(blank=True, null=True)
 
@@ -32,19 +33,19 @@ class TransactionsAdmin(admin.ModelAdmin):
 
 class Players(models.Model):
     id = models.AutoField(primary_key=True)
-    firstname = models.CharField(max_length=32)
-    lastname = models.CharField(max_length=32)
-    displayname = models.CharField(max_length=32)
+    firstname = models.CharField(max_length=255)
+    lastname = models.CharField(max_length=255)
+    displayname = models.CharField(max_length=255)
     startyear = models.IntegerField()
     endyear = models.IntegerField()
-    bbreflink = models.CharField(max_length=128)
+    bbreflink = models.CharField(max_length=255)
     bbrefid = models.CharField(max_length=16, blank=True, null=True)
     fangraphsid = models.CharField(max_length=16, blank=True, null=True)
-    rotowireid = models.CharField(max_length=16, blank=True, null=True)
-    position = models.CharField(max_length=8)
-    bats = models.CharField(max_length=8, blank=True, null=True)
-    throwhand = models.CharField(max_length=8, blank=True, null=True)
-    birthdate = models.CharField(max_length=24, blank=True, null=True)
+    rotowireid = models.CharField(max_length=255, blank=True, null=True)
+    position = models.CharField(max_length=30, blank=True, null=True)
+    bats = models.CharField(max_length=1, blank=True, null=True)
+    throwhand = models.CharField(max_length=1, blank=True, null=True)
+    birthdate = models.CharField(max_length=255, blank=True, null=True)
 
     class Meta:
         db_table = "players"
@@ -91,14 +92,18 @@ class PlayersAdmin(admin.ModelAdmin):
     ]
 
 
-# class Assignments(models.Model):
-#     id = models.AutoField(primary_key=True)
-#     playerid = models.ForeignKey(Players, models.CASCADE, db_column='playerid')
-#     teamid = models.ForeignKey(Teams, models.CASCADE, db_column='teamid')
-#     transactionid = models.ForeignKey(Transactions, models.CASCADE, db_column='transactionid')
+class Assignments(models.Model):
+    """Historical assignment records retained for compatibility."""
 
-#     class Meta:
-#         db_table = 'assignments'
+    id = models.AutoField(primary_key=True)
+    playerid = models.ForeignKey(Players, models.CASCADE, db_column="playerid")
+    teamid = models.ForeignKey(Teams, models.CASCADE, db_column="teamid")
+    transactionid = models.ForeignKey(
+        Transactions, models.CASCADE, db_column="transactionid"
+    )
+
+    class Meta:
+        db_table = "assignments"
 
 
 class CardedPlayers(models.Model):
@@ -114,6 +119,9 @@ class CardedPlayers(models.Model):
         db_table = "cardedplayers"
         verbose_name = "Carded Player"
         verbose_name_plural = "Carded Players"
+        constraints = [
+            models.UniqueConstraint(fields=["playerid", "season"], name="naturalKey")
+        ]
 
     def __str__(self):
         return f"{self.playername}"

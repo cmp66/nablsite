@@ -84,36 +84,36 @@ class SeriesStatRecords(models.Model):
     playerid = models.ForeignKey(
         Players, models.CASCADE, db_column="playerid", default=0
     )
-    games = models.IntegerField(blank=True, null=True)
-    bat_ab = models.IntegerField(blank=True, null=True)
-    bat_runs = models.IntegerField(blank=True, null=True)
-    bat_hits = models.IntegerField(blank=True, null=True)
-    bat_rbi = models.IntegerField(blank=True, null=True)
-    bat_hr = models.IntegerField(blank=True, null=True)
-    bat_doubles = models.IntegerField(blank=True, null=True)
-    bat_triples = models.IntegerField(blank=True, null=True)
-    bat_walks = models.IntegerField(blank=True, null=True)
-    bat_strikeouts = models.IntegerField(blank=True, null=True)
-    bat_sb = models.IntegerField(blank=True, null=True)
-    bat_cs = models.IntegerField(blank=True, null=True)
-    errors = models.IntegerField(blank=True, null=True)
-    pitch_gs = models.IntegerField(blank=True, null=True)
-    pitch_cg = models.IntegerField(blank=True, null=True)
-    pitch_sho = models.IntegerField(blank=True, null=True)
-    pitch_wins = models.IntegerField(blank=True, null=True)
-    pitch_loss = models.IntegerField(blank=True, null=True)
-    pitch_save = models.IntegerField(blank=True, null=True)
-    pitch_ip = models.IntegerField(blank=True, null=True)
-    pitch_hits = models.IntegerField(blank=True, null=True)
-    pitch_er = models.IntegerField(blank=True, null=True)
-    pitch_walks = models.IntegerField(blank=True, null=True)
-    pitch_strikeouts = models.IntegerField(blank=True, null=True)
-    pitch_hr = models.IntegerField(blank=True, null=True)
-    pitch_ipfull = models.IntegerField(blank=True, null=True)
-    pitch_ipfract = models.IntegerField(blank=True, null=True)
-    bat_hbp = models.IntegerField(blank=True, null=True)
-    pitch_gp = models.IntegerField(blank=True, null=True)
-    pitch_runs = models.IntegerField(blank=True, null=True)
+    games = models.IntegerField(blank=True, null=True, db_default=0)
+    bat_ab = models.IntegerField(blank=True, null=True, db_default=0)
+    bat_runs = models.IntegerField(blank=True, null=True, db_default=0)
+    bat_hits = models.IntegerField(blank=True, null=True, db_default=0)
+    bat_rbi = models.IntegerField(blank=True, null=True, db_default=0)
+    bat_hr = models.IntegerField(blank=True, null=True, db_default=0)
+    bat_doubles = models.IntegerField(blank=True, null=True, db_default=0)
+    bat_triples = models.IntegerField(blank=True, null=True, db_default=0)
+    bat_walks = models.IntegerField(blank=True, null=True, db_default=0)
+    bat_strikeouts = models.IntegerField(blank=True, null=True, db_default=0)
+    bat_sb = models.IntegerField(blank=True, null=True, db_default=0)
+    bat_cs = models.IntegerField(blank=True, null=True, db_default=0)
+    errors = models.IntegerField(blank=True, null=True, db_default=0)
+    pitch_gs = models.IntegerField(blank=True, null=True, db_default=0)
+    pitch_cg = models.IntegerField(blank=True, null=True, db_default=0)
+    pitch_sho = models.IntegerField(blank=True, null=True, db_default=0)
+    pitch_wins = models.IntegerField(blank=True, null=True, db_default=0)
+    pitch_loss = models.IntegerField(blank=True, null=True, db_default=0)
+    pitch_save = models.IntegerField(blank=True, null=True, db_default=0)
+    pitch_ip = models.IntegerField(blank=True, null=True, db_default=0)
+    pitch_hits = models.IntegerField(blank=True, null=True, db_default=0)
+    pitch_er = models.IntegerField(blank=True, null=True, db_default=0)
+    pitch_walks = models.IntegerField(blank=True, null=True, db_default=0)
+    pitch_strikeouts = models.IntegerField(blank=True, null=True, db_default=0)
+    pitch_hr = models.IntegerField(blank=True, null=True, db_default=0)
+    pitch_ipfull = models.IntegerField(blank=True, null=True, db_default=0)
+    pitch_ipfract = models.IntegerField(blank=True, null=True, db_default=0)
+    bat_hbp = models.IntegerField(blank=True, null=True, db_default=0)
+    pitch_gp = models.IntegerField(blank=True, null=True, db_default=0)
+    pitch_runs = models.IntegerField(blank=True, null=True, db_default=0)
 
     class Meta:
         db_table = "seriesstatrecords"
@@ -154,11 +154,11 @@ class Statrecords(models.Model):
     pitch_walks = models.IntegerField(blank=True, null=True)
     pitch_strikeouts = models.IntegerField(blank=True, null=True)
     pitch_hr = models.IntegerField(blank=True, null=True)
-    pitch_ipfull = models.IntegerField(blank=True, null=True)
-    pitch_ipfract = models.IntegerField(blank=True, null=True)
-    bat_hbp = models.IntegerField(blank=True, null=True)
-    pitch_gp = models.IntegerField(blank=True, null=True)
-    pitch_runs = models.IntegerField(blank=True, null=True)
+    pitch_ipfull = models.IntegerField(blank=True, null=True, db_default=0)
+    pitch_ipfract = models.IntegerField(blank=True, null=True, db_default=0)
+    bat_hbp = models.IntegerField(blank=True, null=True, db_default=0)
+    pitch_gp = models.IntegerField(blank=True, null=True, db_default=0)
+    pitch_runs = models.IntegerField(blank=True, null=True, db_default=0)
 
     class Meta:
         db_table = "statrecords"
@@ -185,7 +185,6 @@ class Teamresults(models.Model):
 
     class Meta:
         db_table = "teamresults"
-        unique_together = (("teamid", "year"),)
         verbose_name_plural = "Team Results"
         constraints = [
             models.UniqueConstraint(fields=["teamid", "year"], name="unique_team_year"),
@@ -203,3 +202,14 @@ class TeamresultsAdmin(admin.ModelAdmin):
         "divisionid__name",
         "year",
     ]
+
+
+class NabladminStatrecords(models.Model):
+    """Retained historical admin table, distinct from season statistics."""
+
+    id = models.AutoField(primary_key=True)
+    playerid = models.ForeignKey(Players, models.CASCADE, db_column="playerid")
+    season = models.IntegerField()
+
+    class Meta:
+        db_table = "nabladmin_statrecords"
