@@ -161,3 +161,114 @@ class LeagueDatabaseTests(TestCase):
                     ),
                     expected_order,
                 )
+
+
+class SeasonAndMemberAccessTests(TestCase):
+    def test_season_selectors_keep_preparation_separate_from_play(self):
+        from django.utils import timezone
+        from .models import Season
+
+        opened_at = timezone.now()
+        previous = Season.objects.create(
+            year=2026,
+            card_year=2025,
+            phase=Season.Phase.PLAYING,
+            transactions_opened_at=opened_at,
+            play_started_at=opened_at,
+        )
+        upcoming = Season.objects.create(year=2027, card_year=2026)
+        self.assertEqual(Season.current_transaction_season(), previous)
+        self.assertEqual(Season.current_play_season(), previous)
+
+        previous.phase = Season.Phase.CLOSED
+        previous.save()
+        upcoming.phase = Season.Phase.OFFSEASON
+        upcoming.transactions_opened_at = timezone.now()
+        upcoming.save()
+        self.assertEqual(Season.current_transaction_season(), upcoming)
+        self.assertEqual(Season.current_play_season(), previous)
+
+    def test_access_is_limited_to_linked_owner_and_season_participants(self):
+        from django.contrib.auth import get_user_model
+        from django.contrib.auth.models import AnonymousUser
+        from stats.models import Teamresults
+        from .access import owned_teams
+        from .models import Divisions, MemberAccount, Members, Season, Teams
+
+        user = get_user_model().objects.create_user(username="owner")
+        member = Members.objects.create(firstname="Test", lastname="Owner")
+        other_member = Members.objects.create(firstname="Other", lastname="Owner")
+        team = Teams.objects.create(city="Current", nickname="Team", memberid=member)
+        Teams.objects.create(city="Historical", nickname="Team", memberid=member)
+        other_team = Teams.objects.create(
+            city="Other", nickname="Team", memberid=other_member
+        )
+        pass_team = Teams.objects.create(
+            id=0, city="Pass", nickname="", memberid=member
+        )
+        league = Leagues.objects.create(name="Test League")
+        division = Divisions.objects.create(name="Test Division", leagueid=league)
+        season = Season.objects.create(year=2027, card_year=2026)
+        for participant in (team, other_team, pass_team):
+            Teamresults.objects.create(
+                teamid=participant,
+                divisionid=division,
+                leagueid=league,
+                year=season.year,
+                won=0,
+                lost=0,
+            )
+
+        self.assertFalse(owned_teams(user, season).exists())
+        self.assertFalse(owned_teams(AnonymousUser(), season).exists())
+        MemberAccount.objects.create(user=user, member=member)
+        self.assertEqual(list(owned_teams(user, season)), [team])
+        team.memberid = other_member
+        team.save()
+        self.assertFalse(owned_teams(user, season).exists())
+        team.memberid = member
+        team.save()
+        user.is_active = False
+        user.save()
+        self.assertFalse(owned_teams(user, season).exists())
+
+    def test_legacy_markers_initialize_seasons_and_preserve_future_picks(self):
+        from datetime import datetime, timezone
+        from importlib import import_module
+        from types import SimpleNamespace
+
+        from django.db import connection
+        from draft.models import Draftpicks
+        from player.models import Transactions
+        from .models import MemberAccount, Members, Season, Teams
+
+        earlier = datetime(2025, 4, 30, tzinfo=timezone.utc)
+        later = datetime(2026, 4, 30, tzinfo=timezone.utc)
+        Transactions.objects.create(type=5, team1=2025, transdate=earlier)
+        Transactions.objects.create(type=6, team1=2025, transdate=earlier)
+        Transactions.objects.create(type=5, team1=2026, transdate=later)
+        member = Members.objects.create(firstname="Test", lastname="Owner")
+        slot = Teams.objects.create(city="Original", nickname="Team", memberid=member)
+        owner = Teams.objects.create(city="Traded", nickname="Team", memberid=member)
+        pick = Draftpicks.objects.create(
+            draftyear=2027, slotteam=slot, ownerteam=owner, round=1
+        )
+
+        migration = import_module("league.migrations.0009_season_and_member_account")
+        migration.initialize_seasons(apps, SimpleNamespace(connection=connection))
+
+        self.assertEqual(Season.objects.get(year=2025).phase, Season.Phase.CLOSED)
+        active = Season.current_transaction_season()
+        self.assertEqual(active.year, 2026)
+        self.assertEqual(active.phase, Season.Phase.OFFSEASON)
+        self.assertEqual(active.transactions_opened_at, later)
+        self.assertEqual(Season.current_play_season().year, 2025)
+        future = Season.objects.get(year=2027)
+        self.assertEqual(future.phase, Season.Phase.PREPARING)
+        self.assertEqual(future.card_year, 2026)
+        self.assertIsNone(future.transactions_opened_at)
+        self.assertIsNone(future.play_started_at)
+        pick.refresh_from_db()
+        self.assertEqual(pick.ownerteam, owner)
+        self.assertEqual(Transactions.objects.count(), 3)
+        self.assertEqual(MemberAccount.objects.count(), 0)

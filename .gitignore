@@ -139,3 +139,6 @@ files/stats/
 # Local PostgreSQL development credentials and snapshots
 .env.postgres-dev
 .pgpass-dev
+
+# Downloaded Lahman source snapshots (see files/lahman/README.md)
+files/lahman/2025/

@@ -204,3 +204,16 @@ class Rosters(models.Model):
 
     class Meta:
         db_table = "rosters"
+
+
+class PlayerCreationDecision(models.Model):
+    """Provenance for identities newly created through reviewed source observations."""
+
+    player = models.OneToOneField(Players, models.PROTECT)
+    lahman_id = models.CharField(max_length=32, unique=True, null=True, blank=True)
+    source_provider = models.CharField(max_length=16)
+    source_reference = models.CharField(max_length=255)
+    source_year = models.IntegerField()
+    observation = models.JSONField()
+    reviewed_by = models.CharField(max_length=255)
+    created_at = models.DateTimeField(auto_now_add=True)

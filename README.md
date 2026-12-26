@@ -160,6 +160,24 @@ import. Obtain the sequence name with `pg_get_serial_sequence('table', 'column')
 Full custom-format restores include sequence state, which should also be checked
 against the imported maximum keys before applications resume.
 
+## Season and member configuration
+
+NABL seasons and APBA card-set years are tracked separately. The league season
+configuration distinguishes preparation, offseason transaction activation, active play,
+and closed seasons. A future draft can be prepared while the current season is being
+played. Migration initialization uses the existing year-change and Opening Day markers
+and future draft years; it preserves the historical transactions, draft picks and dates.
+The current transaction and play years are resolved independently. The Season admin
+shows the configured lifecycle, with changes reserved for guided management workflows.
+
+Existing member records remain independent from Django authentication. Authorized
+account administrators can explicitly associate a verified Django login with a member
+using the Member accounts admin. Ordinary members' team scope is based on the linked
+member's recorded ownership and participation in the selected season. Account links
+are never inferred from names or email addresses. Feature-specific write permissions
+and phase validation will be enforced by the commissioner and member workflows as
+those are implemented.
+
 ## Dependencies
 
 ```bash
@@ -181,3 +199,13 @@ exclude-newer-package = { django = false }
 
 Do not use the one-off `--exclude-newer <date>` flag for this: it rewrites the lockfile's
 cutoff, after which `uv lock --check` / `uv sync --locked` (and the pre-commit hook) fail.
+
+### Player identity sources
+
+The shared player identity and metadata services use a complete, versioned
+Lahman source snapshot; see [source setup](files/lahman/README.md).
+The APBA resolver uses the carded MLB year and last MLB club. News resolution
+uses the candidate index for manual review. Reviewed creation and metadata
+operations are transactional and preserve established NABL identifiers and names.
+The Management screens and news attachment workflow will consume these services
+after review.

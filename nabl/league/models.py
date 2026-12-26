@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 from django.contrib import admin
 
@@ -58,6 +59,16 @@ class Members(models.Model):
 
     def __str__(self):
         return f"{self.firstname} {self.lastname}"
+
+
+class MemberAccount(models.Model):
+    """Explicitly verified association between a login and a league member."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    member = models.OneToOneField(Members, on_delete=models.PROTECT)
+
+    def __str__(self):
+        return str(self.member)
 
 
 class Phonenumbers(models.Model):
@@ -244,3 +255,45 @@ class SchedulesAdmin(admin.ModelAdmin):
 
     class Meta:
         db_table = "schedules"
+
+
+class Season(models.Model):
+    """NABL playing year and its independently selected APBA card set."""
+
+    class Phase(models.TextChoices):
+        PREPARING = "preparing", "Preparing"
+        OFFSEASON = "offseason", "Offseason"
+        PLAYING = "playing", "Playing"
+        CLOSED = "closed", "Closed"
+
+    year = models.PositiveIntegerField(primary_key=True)
+    card_year = models.PositiveIntegerField()
+    phase = models.CharField(
+        max_length=10, choices=Phase.choices, default=Phase.PREPARING
+    )
+    transactions_opened_at = models.DateTimeField(null=True, blank=True)
+    play_started_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-year"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(
+                    phase__in=["preparing", "offseason", "playing", "closed"]
+                ),
+                name="season_valid_phase",
+            ),
+        ]
+
+    def __str__(self):
+        return str(self.year)
+
+    @classmethod
+    def current_transaction_season(cls):
+        """Return the most recent year activated for roster transactions."""
+        return cls.objects.filter(transactions_opened_at__isnull=False).first()
+
+    @classmethod
+    def current_play_season(cls):
+        """Return the most recent year activated for play and statistics."""
+        return cls.objects.filter(play_started_at__isnull=False).first()
