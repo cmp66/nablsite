@@ -2,19 +2,6 @@ from django.db import models
 from django.contrib import admin
 
 
-class Idgen(models.Model):
-    nextval = models.IntegerField()
-
-    class Meta:
-        db_table = "idgen"
-
-
-class IdgenAdmin(admin.ModelAdmin):
-    fields = ["nextval"]
-    list_display = ("nextval",)
-    exclude = ["id"]
-
-
 class Leagues(models.Model):
     id = models.AutoField(primary_key=True)
     name = models.CharField(max_length=255)
@@ -144,7 +131,7 @@ class MembersAdmin(admin.ModelAdmin):
 
 
 class Teams(models.Model):
-    id = models.IntegerField(primary_key=True)
+    id = models.AutoField(primary_key=True)
     city = models.CharField(max_length=255)
     nickname = models.CharField(max_length=255)
     memberid = models.ForeignKey(
@@ -186,7 +173,7 @@ MONTHIDX_CHOICES = (
 
 
 class TeamsAdmin(admin.ModelAdmin):
-    fields = ["id", "city", "nickname", "memberid", "predecessor"]
+    fields = ["city", "nickname", "memberid", "predecessor"]
     list_display = ("id", "city", "nickname", "memberid", "predecessor")
     search_fields = ["memberid", "city"]
 

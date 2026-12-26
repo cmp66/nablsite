@@ -90,15 +90,64 @@ uv run python manage.py test --settings=nabl.settings_dev
 ```
 
 Django uses the separate `test_nabl_dev` database for automated tests. A normal test
-run creates it from migrations and deletes it afterward. Once the migration baseline
-is repaired, use `--keepdb` to reuse it while developing. Currently the initial
-migrations fail on a missing legacy `teams` table in a clean database.
+run creates it from migrations and deletes it afterward. Use `--keepdb` to reuse it
+while developing.
+
+The league, draft and stats apps have squashed initial migrations that build their
+managed tables on a clean database. Django recognizes these replacements on a
+historical database when all the original migrations are recorded as applied.
+Keep the original migrations during the transition. Apply and rehearse migrations
+on an isolated restored copy before making production schema changes. The clean
+migration schema follows Django's historical model state. Legacy-only tables,
+unmanaged Rotowire tables and other historical schema differences still require
+reconciliation before tests can cover those workflows.
 
 Standalone maintenance scripts may default to production settings. Set
 `DJANGO_SETTINGS_MODULE=nabl.settings_dev` before using scripts that initialize Django
 themselves, and review their database targets before running write operations. The Java
 webapp's JDBC configuration would also need to point to the local database; that setup
 has yet to be validated.
+
+### Database-generated league identifiers
+
+The independent ID migration gives teams, rosters, transactions, draft picks and
+carded players their own PostgreSQL identities. Existing independent legacy
+sequences are attached to their columns and advanced where needed. Existing
+identifiers, including natural keys, are preserved. Django admin and ordinary
+ORM inserts allocate new IDs automatically.
+
+Apply these migrations only after stopping legacy and Django writers, including
+imports and background jobs. The legacy Java transaction writer must be retired
+or updated to obtain the database-generated transaction ID before creating
+roster moves. Retire the legacy database-copy utilities that read or update
+`idgen`. The migration removes `idgen` and `idgenerator` and cannot be reversed
+through Django. Rehearse against a restored backup first and retain a verified
+pre-migration backup for rollback.
+
+Explicit-ID historical imports must preserve the original IDs and advance the
+affected generators before writers resume. For example, after importing
+transactions, run this in psql against the intended database in the same
+transaction as the import (or while all writers remain stopped):
+
+```sql
+BEGIN;
+LOCK TABLE transactions IN ACCESS EXCLUSIVE MODE;
+SELECT format(
+    'ALTER SEQUENCE transactions_id_seq RESTART WITH %s',
+    GREATEST(
+        COALESCE((SELECT MAX(id) FROM transactions), 0) + 1,
+        last_value + is_called::int
+    )
+)
+FROM transactions_id_seq
+\gexec
+COMMIT;
+```
+
+Use the affected table, key column and owned sequence for each explicit-ID
+import. Obtain the sequence name with `pg_get_serial_sequence('table', 'column')`.
+Full custom-format restores include sequence state, which should also be checked
+against the imported maximum keys before applications resume.
 
 ## Dependencies
 

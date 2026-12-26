@@ -4,7 +4,7 @@ from league.models import Teams
 
 
 class Transactions(models.Model):
-    id = models.IntegerField(primary_key=True)
+    id = models.AutoField(primary_key=True)
     type = models.IntegerField()
     transdate = models.DateTimeField()
     team1 = models.IntegerField()
@@ -24,7 +24,7 @@ class Transactions(models.Model):
 
 
 class TransactionsAdmin(admin.ModelAdmin):
-    fields = ["type", "transdate", "team1", "team2", "id"]
+    fields = ["type", "transdate", "team1", "team2"]
     list_display = ("type", "transdate", "team1", "team2")
     search_fields = ["type", "team1"]
     list_filter = ("type",)
@@ -189,7 +189,7 @@ class RostermoveAdmin(admin.ModelAdmin):
 
 
 class Rosters(models.Model):
-    id = models.IntegerField(primary_key=True)
+    id = models.AutoField(primary_key=True)
     name = models.CharField(max_length=255)
     season = models.IntegerField()
     teamid = models.ForeignKey(Teams, models.CASCADE, db_column="teamid")
