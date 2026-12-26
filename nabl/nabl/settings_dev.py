@@ -80,12 +80,19 @@ WSGI_APPLICATION = "nabl.wsgi.application"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
+        "NAME": "nabl_dev",
+        "USER": "nabl_dev",
+        "HOST": "127.0.0.1",
+        "PORT": "15433",
         "OPTIONS": {
             "service": "nabldev",
-            "passfile": "~.pgpass",
+            "passfile": str(BASE_DIR.parent / ".pgpass-dev"),
         },
+        "TEST": {"NAME": "test_nabl_dev"},
     }
 }
+
+EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 
 
 # Password validation

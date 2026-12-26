@@ -135,3 +135,7 @@ files/stats/
 
 # local planning docs
 .plans/
+
+# Local PostgreSQL development credentials and snapshots
+.env.postgres-dev
+.pgpass-dev
