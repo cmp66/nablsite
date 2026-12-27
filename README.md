@@ -207,5 +207,44 @@ Lahman source snapshot; see [source setup](files/lahman/README.md).
 The APBA resolver uses the carded MLB year and last MLB club. News resolution
 uses the candidate index for manual review. Reviewed creation and metadata
 operations are transactional and preserve established NABL identifiers and names.
-The Management screens and news attachment workflow will consume these services
-after review.
+The development Management preview uses these services for read-only proposals.
+The transactional Management and news attachment workflows await review.
+
+### Shared site layout (redesign)
+
+Start the development site with `./nabl/bin/django-start.sh --settings=nabl.settings_dev`
+and open `http://127.0.0.1:8000/`. The Midnight Navy layout provides public standings,
+team lists and roster pages with current and historical NABL season selection. The
+current playing season is the default, and preparation-only future seasons are excluded
+from public selection. Roster rows use seasonal assignments and current player metadata.
+Member identities and contact fields are excluded from these public pages.
+
+Sign in at `/accounts/login/` using an existing Django account. The My Team shortcut
+appears only for an explicitly linked owner with a team participating in the current
+playing season. It links to the read-only team roster. Management preview links appear
+only under development settings for staff with the applicable player/card view
+permissions. The approved menus will gain additional links as their real feature
+screens are implemented. Password recovery, invitations, the member directory,
+reporting, and the full Commissioner/Secretary permissions remain feature work.
+
+### Development Management prototype
+
+Start the site with `./nabl/bin/django-start.sh --settings=nabl.settings_dev`,
+then sign in through the site or Django admin and open `http://127.0.0.1:8000/management/`.
+Card previews require staff access and view permissions for players and cards;
+metadata previews require staff access and player view permission.
+
+- Upload an existing headerless UTF-8 CSV from `files/cardedlists/` and enter its
+  MLB card year (for example, 2025). The preview checks the verified Lahman
+  snapshot, linked cards, duplicates, and candidate evidence. Upload the annual
+  APBA 900-card base-set PDF directly; the year and revision are read from its
+  title and the preview displays the following NABL season. The parser validates
+  five pages, six team columns per page and 30 players per team. Changed formats
+  require review. A source fingerprint is displayed for verification.
+- Preview career years and position for all players or comma-separated NABL IDs.
+  Select individual changed records or all visible proposals and review the
+  confirmation. The provisional position rule is most games at an individual
+  position in the latest observed MLB season, with ties held for review.
+- The development routes provide read-only previews. Review notes and selections
+  are temporary browser state. Transactional apply and persistent review decisions
+  await workflow approval. The pinned source covers through 2025.

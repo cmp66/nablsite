@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from pathlib import Path
 
 from django.db import close_old_connections, connections
-from django.test import TestCase, TransactionTestCase, SimpleTestCase
+from django.test import TestCase, TransactionTestCase, SimpleTestCase, override_settings
 
 from player.identity import IdentityResolver, LahmanSnapshot, SourcePlayer
 from player.identity_services import (
@@ -299,3 +299,204 @@ class ConcurrentCreationTests(TransactionTestCase):
         self.assertEqual(Players.objects.count(), 1)
         self.assertEqual(CardedPlayers.objects.count(), 1)
         self.assertEqual(PlayerCreationDecision.objects.count(), 1)
+
+
+@override_settings(ROOT_URLCONF="nabl.urls_dev")
+class ManagementPreviewTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+
+        self.user = get_user_model().objects.create_superuser(
+            username="preview", password="preview"
+        )
+        self.client.force_login(self.user)
+        self.snapshot = snapshot_fixture()
+        self.player = Players.objects.create(
+            firstname="William",
+            lastname="Smith",
+            displayname="Will Smith",
+            bbrefid="smithwi01",
+            bbreflink="",
+            startyear=2019,
+            endyear=2024,
+            position="DH",
+        )
+
+    def test_card_preview_classifies_without_writes(self):
+        from unittest.mock import patch
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        CardedPlayers.objects.create(
+            playerid=self.player,
+            season=2025,
+            playername="Will Smith",
+            mlbteam="LosAngeles",
+        )
+        upload = SimpleUploadedFile(
+            "cards.csv",
+            b"\xef\xbb\xbfLosAngeles,Will Smith,\r\nHouston,Will Smith,,\r\nUnknown,Will Smith,\r\nAtlanta,Unknown Player,\r\nAtlanta,Unknown Player,\r\n",
+        )
+        with patch(
+            "player.management_preview.load_current_lahman", return_value=self.snapshot
+        ):
+            response = self.client.post(
+                "/management/cards/", {"card_year": 2025, "card_list": upload}
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [row["status"] for row in response.context["rows"]],
+            ["existing_card", "new", "review", "duplicate", "duplicate"],
+        )
+        self.assertContains(response, "Proposed NABL display name")
+        self.assertEqual(Players.objects.count(), 1)
+        self.assertEqual(CardedPlayers.objects.count(), 1)
+
+    def test_pdf_preview_uses_printed_year_and_holds_stale_source(self):
+        from unittest.mock import patch
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from player.apba_pdf import CardList
+
+        response = self.client.get("/management/cards/")
+        self.assertContains(response, "APBA card list (PDF)")
+        self.assertContains(response, 'accept=".pdf,.csv,application/pdf,text/csv"')
+        parsed = CardList(2026, "11/20/2026", [(1, "LosAngeles", "Will Smith")])
+        with (
+            patch("player.management_preview.extract_card_list", return_value=parsed),
+            patch(
+                "player.management_preview.load_current_lahman",
+                return_value=self.snapshot,
+            ),
+        ):
+            response = self.client.post(
+                "/management/cards/",
+                {"card_list": SimpleUploadedFile("cards.pdf", b"%PDF-1.4")},
+            )
+            self.assertContains(response, "2027 NABL season")
+            self.assertContains(response, "11/20/2026")
+            self.assertEqual(response.context["rows"][0]["status"], "review")
+            response = self.client.post(
+                "/management/cards/",
+                {
+                    "card_year": 2025,
+                    "card_list": SimpleUploadedFile("cards.pdf", b"%PDF-1.4"),
+                },
+            )
+            self.assertContains(response, "Entered year does not match the PDF title")
+        self.assertEqual(CardedPlayers.objects.count(), 0)
+
+    def test_metadata_preview_selection_and_staleness(self):
+        from unittest.mock import patch
+
+        with patch(
+            "player.management_preview.load_current_lahman", return_value=self.snapshot
+        ):
+            response = self.client.post(
+                "/management/metadata/",
+                {"as_of_year": 2025, "player_ids": str(self.player.pk)},
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.context["rows"][0][1].status, "changed")
+            self.assertContains(response, "2019 / 2025 / C")
+            response = self.client.post("/management/metadata/", {"as_of_year": 2026})
+            self.assertEqual(response.context["rows"][0][1].status, "stale_source")
+        self.player.refresh_from_db()
+        self.assertEqual((self.player.endyear, self.player.position), (2024, "DH"))
+
+    def test_prototype_access_and_validation(self):
+        from django.contrib.auth import get_user_model
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        response = self.client.post(
+            "/management/cards/",
+            {
+                "card_year": 2025,
+                "card_list": SimpleUploadedFile("invalid.csv", b"invalid"),
+            },
+        )
+        self.assertContains(response, "expected team and player name")
+        response = self.client.post(
+            "/management/metadata/", {"as_of_year": 2025, "player_ids": "bad"}
+        )
+        self.assertContains(response, "Enter comma-separated numeric player IDs")
+        self.client.force_login(
+            get_user_model().objects.create_user(username="staff", is_staff=True)
+        )
+        self.assertNotContains(self.client.get("/"), "Management dashboard")
+        self.assertEqual(self.client.get("/management/").status_code, 403)
+        self.assertEqual(self.client.get("/management/cards/").status_code, 403)
+        self.assertEqual(self.client.get("/management/metadata/").status_code, 403)
+        self.client.logout()
+        self.assertEqual(self.client.get("/management/").status_code, 302)
+
+    def test_management_navigation_matches_preview_permissions(self):
+        from django.contrib.auth import get_user_model
+        from django.contrib.auth.models import Permission
+        from django.test import override_settings
+
+        staff = get_user_model().objects.create_user(
+            username="metadata-staff", is_staff=True
+        )
+        staff.user_permissions.add(
+            Permission.objects.get(
+                content_type__app_label="player", codename="view_players"
+            )
+        )
+        self.client.force_login(staff)
+        response = self.client.get("/management/")
+        self.assertContains(response, "Management dashboard")
+        self.assertContains(response, "Player metadata")
+        self.assertNotContains(response, "/management/cards/")
+        self.assertEqual(self.client.get("/management/cards/").status_code, 403)
+        self.assertEqual(self.client.get("/management/metadata/").status_code, 200)
+        with override_settings(ROOT_URLCONF="nabl.urls"):
+            self.assertNotContains(self.client.get("/"), "Management dashboard")
+            self.assertEqual(self.client.get("/management/").status_code, 404)
+
+
+class APBACardPDFTests(SimpleTestCase):
+    def setUp(self):
+        from player.apba_pdf import AMERICAN_LEAGUE, NATIONAL_LEAGUE
+
+        headers = list(NATIONAL_LEAGUE) + list(AMERICAN_LEAGUE)
+        self.pages = []
+        for page in range(5):
+            start = page * 6
+            end = start + 6
+            columns = headers[start:end]
+            lines = [
+                "APBA Pro Baseball 2026 Season Carded Player List for 900-card Base Set Revised 11/20/2026",
+                "    ".join(columns),
+            ]
+            lines.extend(
+                "    ".join(f"Player {page}-{row}-{column}" for column in range(6))
+                for row in range(30)
+            )
+            lines.append(f"Page {page + 1} of 5")
+            self.pages.append("\n".join(lines))
+
+    def test_full_list_and_city_disambiguation(self):
+        from player.apba_pdf import parse_card_table
+
+        result = parse_card_table(self.pages)
+        self.assertEqual((result.year, result.revision), (2026, "11/20/2026"))
+        self.assertEqual(len(result.observations), 900)
+        counts = Counter(team for _, team, _ in result.observations)
+        self.assertEqual(len(counts), 30)
+        self.assertEqual(set(counts.values()), {30})
+        self.assertEqual(result.observations[2], (3, "ChiCubs", "Player 0-0-2"))
+        self.assertEqual(result.observations[365], (366, "ChiSox", "Player 2-0-5"))
+
+    def test_reject_incomplete_or_changed_layout(self):
+        from player.apba_pdf import extract_card_list, parse_card_table
+
+        with self.assertRaisesMessage(ValueError, "five APBA"):
+            parse_card_table(self.pages[:-1])
+        corrupted = self.pages.copy()
+        corrupted[0] = corrupted[0].replace("ATLANTA", "ARIZONA")
+        with self.assertRaisesMessage(ValueError, "repeated team"):
+            parse_card_table(corrupted)
+        corrupted[0] = self.pages[0].replace("Player 0-0-0    ", "")
+        with self.assertRaisesMessage(ValueError, "expected six names"):
+            parse_card_table(corrupted)
+        with self.assertRaisesMessage(ValueError, "Unable to read"):
+            extract_card_list(b"%PDF-1.4\ninvalid")

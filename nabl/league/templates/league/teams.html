@@ -1,0 +1,12 @@
+{% extends 'league/base.html' %}
+{% block context %}{% if not my_team %}{{ block.super }}{% endif %}{% endblock %}
+{% block season_action %}{% url 'teams' %}{% endblock %}
+{% block content %}
+{% load league_site %}{% league_site request as shell %}
+<h1>{{ title }}</h1>
+{% if my_team %}<p class="muted">Current playing season {{ shell.current_season.year }}</p>{% endif %}
+<div class="tiles">
+{% for team in teams %}<article class="tile"><h2>{{ team }}</h2><a href="{% url 'roster' team.pk %}?year={% if my_team %}{{ shell.current_season.year }}{% else %}{{ shell.selected_season.year }}{% endif %}">View roster →</a></article>
+{% empty %}<p>No teams are available for this season.</p>{% endfor %}
+</div>
+{% endblock %}

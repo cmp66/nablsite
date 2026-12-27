@@ -1,0 +1,12 @@
+{% extends 'league/base.html' %}
+{% block title %}{{ team }} roster{% endblock %}
+{% block season_action %}{% url 'teams' %}{% endblock %}
+{% block content %}
+{% load league_site %}{% league_site request as shell %}
+<p><a href="{% url 'teams' %}?year={{ shell.selected_season.year }}">Teams</a> / {{ team }}</p>
+<h1>{{ team }}</h1><p class="muted">NABL season {{ shell.selected_season.year }} · Roster</p>
+<section class="panel"><h2>Player roster</h2>
+<div class="table-wrap"><table><thead><tr><th scope="col">Player</th><th scope="col">Current MLB position</th><th scope="col">Bats</th><th scope="col">Throws</th></tr></thead>
+<tbody>{% for assignment in players %}<tr><th scope="row">{{ assignment.playerid }}</th><td>{{ assignment.playerid.position|default:"—" }}</td><td>{{ assignment.playerid.bats|default:"—" }}</td><td>{{ assignment.playerid.throwhand|default:"—" }}</td></tr>{% empty %}<tr><td colspan="4">No roster assignments are available.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}
