@@ -53,7 +53,7 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
-ROOT_URLCONF = "nabl.urls"
+ROOT_URLCONF = "nabl.urls_dev"
 
 TEMPLATES = [
     {
@@ -80,12 +80,19 @@ WSGI_APPLICATION = "nabl.wsgi.application"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
+        "NAME": "nabl_dev",
+        "USER": "nabl_dev",
+        "HOST": "127.0.0.1",
+        "PORT": "15433",
         "OPTIONS": {
             "service": "nabldev",
-            "passfile": "~.pgpass",
+            "passfile": str(BASE_DIR.parent / ".pgpass-dev"),
         },
+        "TEST": {"NAME": "test_nabl_dev"},
     }
 }
+
+EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 
 
 # Password validation
@@ -122,7 +129,8 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/4.2/howto/static-files/
 
-STATIC_URL = "static/"
+STATIC_URL = "/static/"
+LOGIN_REDIRECT_URL = "home"
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/4.2/ref/settings/#default-auto-field

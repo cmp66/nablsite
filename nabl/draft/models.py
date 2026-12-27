@@ -26,17 +26,15 @@ class Draftpicks(models.Model):
         models.CASCADE,
         db_column="slotteam",
         related_name="slotteam",
-        blank=True,
-        null=True,
     )
+    # The historical Pass team (ID 0) owns forfeited picks.
     ownerteam = models.ForeignKey(
         Teams,
         models.CASCADE,
         db_column="ownerteam",
         related_name="ownerteam",
-        blank=True,
-        null=True,
     )
+    # NULL means no player was selected; ownership determines forfeiture.
     playerid = models.ForeignKey(
         Players, models.CASCADE, db_column="playerid", blank=True, null=True
     )

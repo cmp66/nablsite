@@ -1,18 +1,6 @@
+from django.conf import settings
 from django.db import models
 from django.contrib import admin
-
-
-class Idgen(models.Model):
-    nextval = models.IntegerField()
-
-    class Meta:
-        db_table = "idgen"
-
-
-class IdgenAdmin(admin.ModelAdmin):
-    fields = ["nextval"]
-    list_display = ("nextval",)
-    exclude = ["id"]
 
 
 class Leagues(models.Model):
@@ -73,6 +61,16 @@ class Members(models.Model):
         return f"{self.firstname} {self.lastname}"
 
 
+class MemberAccount(models.Model):
+    """Explicitly verified association between a login and a league member."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    member = models.OneToOneField(Members, on_delete=models.PROTECT)
+
+    def __str__(self):
+        return str(self.member)
+
+
 class Phonenumbers(models.Model):
     id = models.AutoField(primary_key=True)
     memberid = models.ForeignKey(
@@ -80,8 +78,8 @@ class Phonenumbers(models.Model):
         on_delete=models.CASCADE,
         db_column="memberid",
     )
-    phonenumber = models.CharField(max_length=25)
-    workorhome = models.CharField(max_length=2)
+    phonenumber = models.CharField(max_length=255)
+    workorhome = models.CharField(max_length=1)
 
     class Meta:
         db_table = "phonenumbers"
@@ -107,8 +105,8 @@ class Emailaddresses(models.Model):
     memberid = models.ForeignKey(
         Members, on_delete=models.CASCADE, db_column="memberid"
     )
-    address = models.CharField(max_length=64)
-    primaryaddress = models.CharField(max_length=2)
+    address = models.CharField(max_length=255)
+    primaryaddress = models.CharField(max_length=1)
 
     class Meta:
         db_table = "emailaddresses"
@@ -144,7 +142,7 @@ class MembersAdmin(admin.ModelAdmin):
 
 
 class Teams(models.Model):
-    id = models.IntegerField(primary_key=True)
+    id = models.AutoField(primary_key=True)
     city = models.CharField(max_length=255)
     nickname = models.CharField(max_length=255)
     memberid = models.ForeignKey(
@@ -166,6 +164,8 @@ class Teams(models.Model):
         return f"{self.city} {self.nickname}"
 
 
+# NABL seasons run May through the following January. January is stored
+# as 13 so numeric month ordering keeps the season in chronological order.
 MONTH_CHOICES = (
     (5, "May"),
     (6, "Jun"),
@@ -178,15 +178,17 @@ MONTH_CHOICES = (
     (13, "Jan"),
 )
 
+# Separate index for a series within its scheduled month.
 MONTHIDX_CHOICES = (
     (1, "1"),
     (2, "2"),
     (3, "3"),
+    (4, "4"),
 )
 
 
 class TeamsAdmin(admin.ModelAdmin):
-    fields = ["id", "city", "nickname", "memberid", "predecessor"]
+    fields = ["city", "nickname", "memberid", "predecessor"]
     list_display = ("id", "city", "nickname", "memberid", "predecessor")
     search_fields = ["memberid", "city"]
 
@@ -253,3 +255,45 @@ class SchedulesAdmin(admin.ModelAdmin):
 
     class Meta:
         db_table = "schedules"
+
+
+class Season(models.Model):
+    """NABL playing year and its independently selected APBA card set."""
+
+    class Phase(models.TextChoices):
+        PREPARING = "preparing", "Preparing"
+        OFFSEASON = "offseason", "Offseason"
+        PLAYING = "playing", "Playing"
+        CLOSED = "closed", "Closed"
+
+    year = models.PositiveIntegerField(primary_key=True)
+    card_year = models.PositiveIntegerField()
+    phase = models.CharField(
+        max_length=10, choices=Phase.choices, default=Phase.PREPARING
+    )
+    transactions_opened_at = models.DateTimeField(null=True, blank=True)
+    play_started_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-year"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(
+                    phase__in=["preparing", "offseason", "playing", "closed"]
+                ),
+                name="season_valid_phase",
+            ),
+        ]
+
+    def __str__(self):
+        return str(self.year)
+
+    @classmethod
+    def current_transaction_season(cls):
+        """Return the most recent year activated for roster transactions."""
+        return cls.objects.filter(transactions_opened_at__isnull=False).first()
+
+    @classmethod
+    def current_play_season(cls):
+        """Return the most recent year activated for play and statistics."""
+        return cls.objects.filter(play_started_at__isnull=False).first()

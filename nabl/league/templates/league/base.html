@@ -1,0 +1,61 @@
+{% load static league_site %}
+{% league_site request as shell %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ title|default:"Home" }}{% endblock %} | NABL</title>
+  <link rel="stylesheet" href="{% static 'league/site.css' %}">
+  <script src="{% static 'league/navigation.js' %}" defer></script>
+  {% block styles %}{% endblock %}
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="nav-wrap">
+    <a class="brand" href="{% url 'home' %}">NABL</a>
+    <button type="button" class="menu-toggle" aria-controls="site-nav" aria-expanded="true" hidden>Menu</button>
+    <nav id="site-nav" aria-label="Main navigation" class="site-nav">
+      <a href="{% url 'home' %}{% if shell.selected_season %}?year={{ shell.selected_season.year }}{% endif %}"{% if request.resolver_match.url_name == 'home' %} aria-current="page"{% endif %}>Home</a>
+      {% if shell.owned_teams %}<a href="{% url 'my-team' %}"{% if request.resolver_match.url_name == 'my-team' %} aria-current="page"{% endif %}>My Team</a>{% endif %}
+      <details{% if request.resolver_match.url_name == 'standings' or request.resolver_match.url_name == 'teams' or request.resolver_match.url_name == 'roster' %} class="active"{% endif %}><summary>League</summary><ul class="dropdown">
+        <li><a href="{% url 'standings' %}{% if shell.selected_season %}?year={{ shell.selected_season.year }}{% endif %}"{% if request.resolver_match.url_name == 'standings' %} aria-current="page"{% endif %}>Standings</a></li>
+        <li><a href="{% url 'teams' %}{% if shell.selected_season %}?year={{ shell.selected_season.year }}{% endif %}"{% if request.resolver_match.url_name == 'teams' %} aria-current="page"{% endif %}>Teams &amp; rosters</a></li>
+      </ul></details>
+      {% if shell.management_url %}<details{% if request.resolver_match.url_name == 'management-preview' or request.resolver_match.url_name == 'card-preview' or request.resolver_match.url_name == 'metadata-preview' %} class="active"{% endif %}><summary>Management</summary><ul class="dropdown">
+        <li><a href="{{ shell.management_url }}">Management dashboard</a></li>
+        {% for label, url in shell.preview_links %}<li><a href="{{ url }}">{{ label }}</a></li>{% endfor %}
+      </ul></details>{% endif %}
+    </nav>
+    <div class="account">
+      {% if user.is_authenticated %}
+        <details><summary>{{ user.get_username }}</summary><ul class="dropdown">
+          {% if user.is_staff %}<li><a href="{% url 'admin:index' %}">Django admin</a></li>{% endif %}
+          <li><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Sign out</button></form></li>
+        </ul></details>
+      {% else %}<a href="{% url 'login' %}">Sign in</a>{% endif %}
+    </div>
+  </div>
+</header>
+{% block context %}
+{% if shell.seasons %}
+<div class="context-strip"><div class="context-wrap">
+  <form method="get" action="{% block season_action %}{% url 'standings' %}{% endblock %}">
+    <label for="season-year">NABL season</label>
+    <select name="year" id="season-year">
+      {% for season in shell.seasons %}<option value="{{ season.year }}"{% if season == shell.selected_season %} selected{% endif %}>{{ season.year }}</option>{% endfor %}
+    </select>
+    <button type="submit">View</button>
+  </form>
+  {% if shell.selected_season %}<span class="muted">{{ shell.selected_season.get_phase_display }} · MLB cards {{ shell.selected_season.card_year }}</span>{% endif %}
+</div></div>
+{% endif %}
+{% endblock %}
+<main id="main" tabindex="-1">
+  {% block content %}{% endblock %}
+</main>
+<footer class="site-footer">North American Baseball League</footer>
+{% block scripts %}{% endblock %}
+</body>
+</html>

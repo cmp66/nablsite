@@ -1,0 +1,21 @@
+{% extends 'league/base.html' %}
+{% block season_action %}{{ request.path }}{% endblock %}
+{% block content %}
+{% load league_site %}{% league_site request as shell %}
+<h1>{{ title }}</h1>
+{% if shell.selected_season %}<p class="muted">NABL season {{ shell.selected_season.year }}</p>{% endif %}
+<div class="division-grid">
+{% for group in groups %}
+<section class="panel">
+  <h2>{{ group.league }} · {{ group.division }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Team</th><th scope="col" class="num">W</th><th scope="col" class="num">L</th><th scope="col" class="num">PCT</th></tr></thead>
+    <tbody>{% for row in group.rows %}<tr>
+      <th scope="row"><a href="{% url 'roster' row.result.teamid_id %}?year={{ shell.selected_season.year }}">{{ row.result.teamid }}</a></th>
+      <td class="num">{{ row.result.won }}</td><td class="num">{{ row.result.lost }}</td><td class="num">{% if row.percentage is None %}—{% else %}{{ row.percentage|floatformat:3 }}{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% empty %}<p class="panel">No standings are available for this season.</p>{% endfor %}
+</div>
+{% endblock %}

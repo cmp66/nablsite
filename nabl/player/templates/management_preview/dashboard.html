@@ -1,0 +1,7 @@
+{% extends "management_preview/base.html" %}
+{% block preview_content %}
+<h1>Management</h1><p class="muted">Prepare the next season while the current season is in progress.</p>
+<div class="tiles"><div class="tile"><h2>Transaction season</h2><strong>{{ transaction_season.year|default:"None" }}</strong></div><div class="tile"><h2>Playing season</h2><strong>{{ play_season.year|default:"None" }}</strong></div></div>
+<section class="panel"><h2>Recent seasons</h2><table><thead><tr><th>NABL season</th><th>MLB card year</th><th>Phase</th></tr></thead><tbody>{% for season in seasons %}<tr><td>{{ season.year }}</td><td>{{ season.card_year }}</td><td>{{ season.get_phase_display }}</td></tr>{% empty %}<tr><td colspan="3">No seasons configured.</td></tr>{% endfor %}</tbody></table></section>
+<h2>Player and card preparation</h2><div class="tiles">{% if perms.player.view_players and perms.player.view_cardedplayers %}<article class="tile"><h2><a href="{% url 'card-preview' %}">Import APBA card list →</a></h2><p>Upload the card-year list, inspect identities and recorded cards, and review unresolved entries.</p></article>{% endif %}{% if perms.player.view_players %}<article class="tile"><h2><a href="{% url 'metadata-preview' %}">Refresh player metadata →</a></h2><p>Compare career years and current positions for selected players or the entire player directory.</p></article>{% endif %}</div>
+{% endblock %}

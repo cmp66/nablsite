@@ -1,0 +1,38 @@
+{% extends "management_preview/base.html" %}
+{% block title %}Player metadata refresh{% endblock %}
+{% block preview_content %}
+<h1>Player metadata refresh</h1>
+<p>Preview MLB career start/end years and current positions using verified external IDs.</p>
+<form class="panel" method="post">
+  {% csrf_token %}{{ form.as_p }}
+  <button>Preview metadata</button>
+</form>
+{% if rows %}
+  <h2>{{ rows|length }} players reviewed</h2>
+  <p class="muted">Lahman through {{ source_year }} · Proposed position is the individual position with the most games in the latest MLB season (including pitcher and DH). Ties require review. Names and identifiers are retained.</p>
+  {% include "management_preview/review_controls.html" %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Select</th><th>Player / BBRef ID</th><th>Stored start / end / position</th><th>Proposed start / end / position</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for player, preview in rows %}
+        <tr data-status="{{ preview.status }}" data-review-label="{{ player.displayname }} · NABL #{{ player.pk }}">
+          <td>
+            {% if preview.status == 'changed' %}<input type="checkbox" aria-label="Select {{ player.displayname }}">{% endif %}
+          </td>
+          <td><strong>{{ player.displayname }}</strong><br>NABL #{{ player.pk }} · {{ preview.bbref_id|default:"Missing ID" }}</td>
+          <td>{{ preview.before.0 }} / {{ preview.before.1 }} / {{ preview.before.2|default:"—" }}</td>
+          <td>
+            {% if preview.proposed %}
+              {{ preview.proposed.0 }} / {{ preview.proposed.1 }} / {{ preview.proposed.2 }}
+            {% else %}Requires evidence{% endif %}
+          </td>
+          <td class="status">{{ preview.status }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "management_preview/review_summary.html" %}
+{% endif %}
+{% endblock %}

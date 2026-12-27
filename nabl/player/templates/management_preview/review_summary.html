@@ -1,0 +1,59 @@
+<div class="review-summary">
+  <span id="selection" aria-live="polite">0 selected</span>
+  <button type="button" id="review" disabled>Review selected changes</button>
+</div>
+<dialog id="confirmation">
+  <h2>Confirm proposed changes</h2>
+  <p id="confirmation-count"></p>
+  <ul id="confirmation-list" style="max-height: 35vh; overflow: auto"></ul>
+  <p>In the completed workflow this step will submit the reviewed proposals for transactional validation and apply. This prototype stops at confirmation.</p>
+  <form method="dialog"><button>Return to review</button></form>
+</dialog>
+<script>
+const rows = Array.from(document.querySelectorAll('tr[data-status]'));
+const selection = document.getElementById('selection');
+const review = document.getElementById('review');
+const selectedRows = () => rows.filter(row => row.querySelector('input[type=checkbox]:checked'));
+
+function updateSelection() {
+  const count = selectedRows().length;
+  selection.textContent = `${count} selected`;
+  review.disabled = !count;
+}
+
+function filterRows() {
+  const status = document.getElementById('status-filter').value;
+  const query = document.getElementById('row-search').value.toLowerCase();
+  rows.forEach(row => {
+    row.hidden = (status && row.dataset.status !== status) || !row.textContent.toLowerCase().includes(query);
+  });
+}
+
+document.getElementById('status-filter').addEventListener('change', filterRows);
+document.getElementById('row-search').addEventListener('input', filterRows);
+rows.forEach(row => row.addEventListener('change', updateSelection));
+document.getElementById('select-visible').addEventListener('click', () => {
+  rows.filter(row => !row.hidden).forEach(row => {
+    const box = row.querySelector('input[type=checkbox]');
+    if (box) box.checked = true;
+  });
+  updateSelection();
+});
+document.getElementById('clear').addEventListener('click', () => {
+  selectedRows().forEach(row => { row.querySelector('input[type=checkbox]').checked = false; });
+  updateSelection();
+});
+review.addEventListener('click', () => {
+  const selected = selectedRows();
+  document.getElementById('confirmation-count').textContent = `${selected.length} proposals selected for review.`;
+  const list = document.getElementById('confirmation-list');
+  list.replaceChildren();
+  selected.forEach(row => {
+    const item = document.createElement('li');
+    const displayName = row.querySelector('[data-display-name]');
+    item.textContent = row.dataset.reviewLabel + (displayName ? ` · Display name: ${displayName.value}` : '');
+    list.append(item);
+  });
+  document.getElementById('confirmation').showModal();
+});
+</script>

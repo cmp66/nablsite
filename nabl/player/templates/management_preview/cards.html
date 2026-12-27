@@ -1,0 +1,72 @@
+{% extends "management_preview/base.html" %}
+{% block title %}APBA card import{% endblock %}
+{% block preview_content %}
+<h1>APBA card import</h1>
+<p>Upload the annual APBA card-list PDF. The MLB card year is read from the document; historical CSV files require a year.</p>
+<form class="panel" method="post" enctype="multipart/form-data">
+  {% csrf_token %}{{ form.as_p }}
+  <button>Preview card list</button>
+</form>
+{% if rows %}
+  <h2>{{ year }} MLB card list · {{ nabl_year }} NABL season · {{ rows|length }} observations</h2>
+  <p class="muted">Source: {{ source_details.filename }}{% if source_details.revision %} · revised {{ source_details.revision }}{% endif %}.</p>
+  <details><summary>Source fingerprint</summary><p>SHA-256 {{ source_details.checksum }}</p></details>
+  {% if year > source_year %}<p class="panel">The verified identity source currently covers through {{ source_year }}. Review requires newer MLB team and year evidence before card additions can be proposed.</p>{% endif %}
+  <p class="muted">Lahman source through {{ source_year }}. Select proposed additions; inspect existing cards and unresolved observations.</p>
+  {% include "management_preview/review_controls.html" %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Row / select</th><th>Printed APBA name / club</th><th>Review status</th><th>Identity and evidence</th></tr></thead>
+      <tbody>
+      {% for row in rows %}
+        <tr data-status="{{ row.status }}" data-review-label="{{ row.name }} · {{ row.team }}">
+          <td>
+            {{ row.line }}
+            {% if row.status == 'new' or row.status == 'existing' %}
+              <input type="checkbox" aria-label="Select {{ row.name }} {{ row.team }}">
+            {% endif %}
+          </td>
+          <td><strong>{{ row.name }}</strong><br>{{ row.team }}</td>
+          <td>
+            <span class="status">
+              {% if row.status == 'existing' %}Add card
+              {% elif row.status == 'new' %}Create player and card
+              {% else %}{{ row.status }}{% endif %}
+            </span><br>{{ row.reason }}
+          </td>
+          <td>
+            {% for candidate in row.candidates %}
+              <div class="candidate {% if candidate.selected %}selected{% endif %}">
+                {% if candidate.selected %}<strong>Proposed identity</strong><br>{% endif %}
+                {% if candidate.player %}
+                  NABL #{{ candidate.player.pk }} · {{ candidate.player.displayname }} ({{ candidate.player.firstname }} {{ candidate.player.lastname }})<br>
+                {% else %}No associated NABL player<br>{% endif %}
+                {% if candidate.source %}
+                  {{ candidate.source.first_name }} {{ candidate.source.last_name }} · Lahman {{ candidate.source.source_id }} · BBRef {{ candidate.source.bbref_id }}<br>
+                  {{ candidate.source.start_year }}–{{ candidate.source.end_year }} · {{ candidate.position|default:"Position review" }} · final club {{ candidate.club|default:"Unverified" }}
+                {% endif %}
+                {% if candidate.selected and row.status == 'new' %}
+                  <br><label>Proposed NABL display name <input data-display-name value="{{ row.name }}" maxlength="255"></label>
+                {% endif %}
+              </div>
+            {% empty %}
+              No matching source identity. Verify spelling or obtain source evidence.
+              {% if row.suggestions %}<p>Similar names: {{ row.suggestions|join:", " }}.</p>{% endif %}
+            {% endfor %}
+            {% if row.status == 'review' or row.status == 'card_conflict' or row.status == 'duplicate' %}
+              <details>
+                <summary>Record manual review</summary>
+                <label>Candidate NABL or source ID <input type="text" aria-label="Candidate ID for {{ row.name }}"></label><br>
+                <label>Evidence or correction <textarea rows="2" aria-label="Review evidence for {{ row.name }}"></textarea></label>
+                <p class="muted">Working notes for this browser preview. Further identity verification is required before these rows can be applied.</p>
+              </details>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "management_preview/review_summary.html" %}
+{% endif %}
+{% endblock %}
