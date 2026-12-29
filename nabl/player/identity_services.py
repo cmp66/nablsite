@@ -74,7 +74,15 @@ def apply_metadata(snapshot, previews):
 
 @transaction.atomic
 def create_verified_player(
-    snapshot, source_id, display_name, observation, reviewer, *, attach=None
+    snapshot,
+    source_id,
+    display_name,
+    observation,
+    reviewer,
+    *,
+    attach=None,
+    reviewed_position=None,
+    reviewed_team_difference=False,
 ):
     """Create or reuse a verified identity and optionally attach a source record.
 
@@ -93,7 +101,10 @@ def create_verified_player(
             raise ValueError("APBA creation requires an atomic card attachment")
         year = observation["year"]
         club = snapshot.apba_club(observation["team"], year)
-        if not club or snapshot.final_club(person, year) != club:
+        final_club = snapshot.final_club(person, year)
+        if not club or not final_club:
+            raise ValueError("Card year and club must agree with verified source")
+        if final_club != club and not reviewed_team_difference:
             raise ValueError("Card year and club must agree with verified source")
     if snapshot.provider == "lahman":
         conflicting = PlayerCreationDecision.objects.filter(
@@ -105,7 +116,7 @@ def create_verified_player(
             )
     existing = Players.objects.filter(bbrefid=person.bbref_id).first()
     if existing is None:
-        position = snapshot.position(person)
+        position = reviewed_position or snapshot.position(person)
         if not position or not snapshot.final_club(person, person.end_year):
             raise ValueError("The source career or position requires review")
         if not person.first_name or not person.last_name:
@@ -134,7 +145,7 @@ def create_verified_player(
                 source_reference=(
                     player.bbreflink
                     if snapshot.provider == "bbref"
-                    else f"Lahman {snapshot.complete_through}: {source_id}"
+                    else f"{snapshot.provider} {snapshot.complete_through}: {source_id}"
                 ),
                 observation=observation,
                 reviewed_by=reviewer,
@@ -147,7 +158,19 @@ def create_verified_player(
     return player
 
 
-def create_carded_player(snapshot, source_id, display_name, name, team, year, reviewer):
+def create_carded_player(
+    snapshot,
+    source_id,
+    display_name,
+    name,
+    team,
+    year,
+    reviewer,
+    *,
+    reviewed_position=None,
+    reviewed_team_difference=False,
+    review_evidence=None,
+):
     """Create or reuse a reviewed identity and its APBA card atomically."""
 
     def attach(player):
@@ -166,7 +189,15 @@ def create_carded_player(snapshot, source_id, display_name, name, team, year, re
         snapshot,
         source_id,
         display_name,
-        {"source": "apba", "name": name, "team": team, "year": year},
+        {
+            "source": "apba",
+            "name": name,
+            "team": team,
+            "year": year,
+            "review_evidence": review_evidence,
+        },
         reviewer,
         attach=attach,
+        reviewed_position=reviewed_position,
+        reviewed_team_difference=reviewed_team_difference,
     )

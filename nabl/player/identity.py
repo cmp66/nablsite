@@ -208,8 +208,16 @@ class IdentityResolver:
             for name in (player.displayname, f"{player.firstname} {player.lastname}"):
                 self._index(name, ("nabl", player.pk))
         for person in snapshot.people.values():
-            for first in (person.first_name, person.given_name):
-                self._index(f"{first} {person.last_name}", ("source", person.source_id))
+            names = (
+                snapshot.names_for(person)
+                if hasattr(snapshot, "names_for")
+                else (
+                    f"{person.first_name} {person.last_name}",
+                    f"{person.given_name} {person.last_name}",
+                )
+            )
+            for name in names:
+                self._index(name, ("source", person.source_id))
         self.aliases = tuple(aliases)
         for alias in self.aliases:
             snapshot.verified_person(alias.source_id)

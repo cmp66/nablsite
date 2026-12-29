@@ -202,13 +202,17 @@ cutoff, after which `uv lock --check` / `uv sync --locked` (and the pre-commit h
 
 ### Player identity sources
 
-The shared player identity and metadata services use a complete, versioned
-Lahman source snapshot; see [source setup](files/lahman/README.md).
-The APBA resolver uses the carded MLB year and last MLB club. News resolution
+The APBA preview uses pinned Chadwick identity crosswalks and Retrosheet
+completed-season appearance evidence, with Baseball-Reference as the external
+identity anchor. See [source setup](files/identity/README.md). The resolver uses
+the carded MLB year and last actual regular-season MLB club. Lahman remains
+available for other historical years and the metadata preview
+([source setup](files/lahman/README.md)). News resolution
 uses the candidate index for manual review. Reviewed creation and metadata
 operations are transactional and preserve established NABL identifiers and names.
-The development Management preview uses these services for read-only proposals.
-The transactional Management and news attachment workflows await review.
+The development Management card workflow uses these services to save reviewed
+proposals and apply them transactionally. News attachment and metadata apply
+remain separate planned workflows.
 
 ### Shared site layout (redesign)
 
@@ -235,7 +239,7 @@ Card previews require staff access and view permissions for players and cards;
 metadata previews require staff access and player view permission.
 
 - Upload an existing headerless UTF-8 CSV from `files/cardedlists/` and enter its
-  MLB card year (for example, 2025). The preview checks the verified Lahman
+  MLB card year (for example, 2025). The preview checks the verified season
   snapshot, linked cards, duplicates, and candidate evidence. Upload the annual
   APBA 900-card base-set PDF directly; the year and revision are read from its
   title and the preview displays the following NABL season. The parser validates
@@ -243,8 +247,28 @@ metadata previews require staff access and player view permission.
   require review. A source fingerprint is displayed for verification.
 - Preview career years and position for all players or comma-separated NABL IDs.
   Select individual changed records or all visible proposals and review the
-  confirmation. The provisional position rule is most games at an individual
+  confirmation. The approved position rule is most games at an individual
   position in the latest observed MLB season, with ties held for review.
-- The development routes provide read-only previews. Review notes and selections
-  are temporary browser state. Transactional apply and persistent review decisions
-  await workflow approval. The pinned source covers through 2025.
+- For card rows needing manual review, enter the Baseball-Reference player ID
+  (preferred), an optional NABL player ID, and notes about what you found.
+  Staff with the additional `player.apply_card_import`, `player.add_players`, and
+  `player.add_cardedplayers` permissions can reopen saved uploads, select rows,
+  save decisions, or use the import summary below the list to apply selected
+  and previously saved decisions in one transaction. Applied receipts drive
+  the displayed results and status filters.
+  Re-uploading identical source bytes with the same verified source version
+  reopens the saved import.
+  Manual review rows show the proposed player and card decision. Choosing or
+  editing a decision selects it for the bulk save action below the list.
+  Failed validation identifies the affected row and retains the selected choices.
+  Accepting the suggested identity uses the displayed source explanation
+  automatically; additional notes are optional. Choosing a different identity
+  requires notes, and tied positions need a reviewed leading position. Hold selected observations with a reason to exclude them
+  from apply while retaining their review history. Applied decisions preserve the printed APBA observation,
+  source version, selected identity, reviewer, and resulting player/card IDs.
+  Existing card conflicts and duplicate observations require separate correction.
+  Apply rechecks saved choices against the current source and database.
+  Run the additive player migration before using the workflow locally.
+  The card source covers 2022, 2025 and 2026 with
+  Chadwick/Retrosheet; Lahman covers other historical years and metadata
+  through 2025.

@@ -3,63 +3,111 @@
 {% block preview_content %}
 <h1>APBA card import</h1>
 <p>Upload the annual APBA card-list PDF. The MLB card year is read from the document; historical CSV files require a year.</p>
-<form class="panel" method="post" enctype="multipart/form-data">
+<form class="panel" method="post" action="{% url 'card-preview' %}" enctype="multipart/form-data">
   {% csrf_token %}{{ form.as_p }}
   <button>Preview card list</button>
 </form>
+{% if review_error %}<p role="alert" class="panel">{{ review_error }}{% if error_line %} <a href="#card-row-{{ error_line }}">Go to row {{ error_line }}</a>{% endif %}</p>{% endif %}
+{% if reviews %}<h2>Saved imports</h2><ul>{% for item in reviews %}<li><a href="?review={{ item.pk }}">{{ item.year }} · {{ item.source_details.filename }} · {{ item.created_at }}</a></li>{% endfor %}</ul>{% endif %}
 {% if rows %}
   <h2>{{ year }} MLB card list · {{ nabl_year }} NABL season · {{ rows|length }} observations</h2>
   <p class="muted">Source: {{ source_details.filename }}{% if source_details.revision %} · revised {{ source_details.revision }}{% endif %}.</p>
   <details><summary>Source fingerprint</summary><p>SHA-256 {{ source_details.checksum }}</p></details>
-  {% if year > source_year %}<p class="panel">The verified identity source currently covers through {{ source_year }}. Review requires newer MLB team and year evidence before card additions can be proposed.</p>{% endif %}
-  <p class="muted">Lahman source through {{ source_year }}. Select proposed additions; inspect existing cards and unresolved observations.</p>
-  {% include "management_preview/review_controls.html" %}
+  {% if year > source_year %}<p class="panel">The verified identity source currently covers through {{ source_year }}. Newer MLB player and team records are needed before card additions can be proposed.</p>{% endif %}
+  <p class="muted">{{ source_version }} · MLB records through {{ source_year }}. Select proposed additions and review any players or cards that need attention.</p>
+  <div class="counts">{% for status, label, count in status_options %}<span class="count"><strong>{{ count }}</strong> {{ label }}</span>{% endfor %}</div>
+  <div class="toolbar">
+    <label for="status-filter">Status</label><select id="status-filter"><option value="">All statuses</option>{% for status, label, count in status_options %}<option value="{{ status }}">{{ label }} ({{ count }})</option>{% endfor %}</select>
+    <label for="row-search">Search</label><input type="search" id="row-search" placeholder="Name or ID">
+    <button type="button" id="select-visible">Select visible proposals</button><button type="button" id="clear">Clear selection</button>
+    {% if review %}<a href="#import-summary">Go to import summary</a>{% endif %}
+  </div>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Row / select</th><th>Printed APBA name / club</th><th>Review status</th><th>Identity and evidence</th></tr></thead>
+      <thead><tr><th>Row / select</th><th>Printed APBA name / club</th><th>Review status</th><th>Player match and MLB details</th></tr></thead>
       <tbody>
       {% for row in rows %}
-        <tr data-status="{{ row.status }}" data-review-label="{{ row.name }} · {{ row.team }}">
+        <tr id="card-row-{{ row.line }}" data-line="{{ row.line }}" data-held="{{ row.decision.held|yesno:'yes,no' }}" data-bbref="{{ row.proposed_bbref }}" data-suggested-bbref="{{ row.suggested_bbref }}" data-status="{{ row.status }}" data-player-kind="{% if row.status == 'saved' %}{% if row.decision.choice.nabl_id %}existing{% else %}new{% endif %}{% elif row.status == 'new' or row.status == 'existing' %}{{ row.status }}{% else %}manual{% endif %}" data-review-label="{{ row.name }} · {{ row.team }}">
           <td>
             {{ row.line }}
-            {% if row.status == 'new' or row.status == 'existing' %}
-              <input type="checkbox" aria-label="Select {{ row.name }} {{ row.team }}">
+            {% if row.status == 'new' or row.status == 'existing' or review and row.status == 'review' or review and row.status == 'saved' or review and row.status == 'held' %}
+              <input type="checkbox" {% if row.submitted %}checked{% endif %} aria-label="Select {{ row.name }} {{ row.team }}">
             {% endif %}
           </td>
           <td><strong>{{ row.name }}</strong><br>{{ row.team }}</td>
           <td>
-            <span class="status">
-              {% if row.status == 'existing' %}Add card
-              {% elif row.status == 'new' %}Create player and card
-              {% else %}{{ row.status }}{% endif %}
-            </span><br>{{ row.reason }}
+            <span class="status">{{ row.status_label }}</span><br>{{ row.reason }}
+            {% if row.status == 'saved' %}<br>{% if row.decision.choice.nabl_id %}Add card for NABL #{{ row.decision.choice.nabl_id }}{% else %}Create new player {{ row.decision.choice.display_name }} and card{% endif %}{% endif %}
+            {% if row.status == 'review' or row.status == 'held' or row.status == 'saved' %}
+              <div class="candidate" data-decision-preview>
+                <strong>Proposed decision</strong><br>
+                <span data-decision-text>{% if row.proposal %}{% if row.proposal.player %}Add card for {{ row.proposal.player.displayname }} (NABL #{{ row.proposal.player.pk }}){% else %}Create {{ row.name }} and card{% endif %} · BBRef {{ row.proposed_bbref }}{% else %}Choose a player or enter a Baseball-Reference ID{% endif %}</span><br>
+                <span data-decision-state>{% if row.status == 'saved' %}Saved and ready to apply{% else %}Awaiting your decision{% endif %}</span>
+              </div>
+              {% if review and row.proposal and not row.proposal.player and row.proposal.leading_positions|length > 1 %}
+                <div class="notice" data-position-required>
+                  <label for="position-{{ row.line }}" data-position-label><strong>Required decision: choose position</strong></label><br>
+                  <select id="position-{{ row.line }}" name="position" data-position aria-required="true">
+                    <option value="">Choose a position</option>
+                    {% for position, games in row.proposal.leading_positions %}<option value="{{ position }}" {% if row.manual_choice.position == position %}selected{% endif %}>{{ position }} ({{ games }} games)</option>{% endfor %}
+                  </select>
+                  <p class="muted">These positions are tied for most MLB appearances. Select one before saving.</p>
+                </div>
+              {% endif %}
+            {% endif %}
+            {% if row.decision %}<details><summary>Saved decision details</summary>BBRef {{ row.decision.choice.bbref }} · {{ row.decision.reviewed_by }} · {{ row.decision.reviewed_at }}<br>{{ row.decision.choice.notes }}{% if row.decision.applied %}<br>Card #{{ row.decision.applied.card_id }} · applied by {{ row.decision.applied.applied_by }}{% endif %}</details>{% endif %}
+            {% if row.pending_alias and row.status != 'applied' %}<br><a href="{{ row.pending_alias.evidence }}" target="_blank" rel="noopener noreferrer">Check player name</a>{% endif %}
           </td>
           <td>
+            {% if row.status == 'applied' %}
+              <strong>{{ row.decision.choice.display_name }}</strong><br>
+              NABL #{{ row.decision.applied.player_id }} · BBRef {{ row.decision.choice.bbref }}<br>
+              {% if row.decision.choice.nabl_id %}Existing player{% else %}New player created{% endif %} · Card #{{ row.decision.applied.card_id }}
+            {% else %}
             {% for candidate in row.candidates %}
               <div class="candidate {% if candidate.selected %}selected{% endif %}">
-                {% if candidate.selected %}<strong>Proposed identity</strong><br>{% endif %}
+                {% if candidate.selected or candidate.source and candidate.source.bbref_id == row.proposed_bbref %}<strong>Suggested player match</strong><br>{% endif %}
                 {% if candidate.player %}
-                  NABL #{{ candidate.player.pk }} · {{ candidate.player.displayname }} ({{ candidate.player.firstname }} {{ candidate.player.lastname }})<br>
-                {% else %}No associated NABL player<br>{% endif %}
+                  NABL #{{ candidate.player.pk }} · {{ candidate.player.displayname }} ({{ candidate.player.firstname }} {{ candidate.player.lastname }}) · stored BBRef {{ candidate.player.bbrefid|default:"Missing" }}<br>
+                {% else %}No existing NABL player found<br>{% endif %}
                 {% if candidate.source %}
-                  {{ candidate.source.first_name }} {{ candidate.source.last_name }} · Lahman {{ candidate.source.source_id }} · BBRef {{ candidate.source.bbref_id }}<br>
+                  {{ candidate.source.first_name }} {{ candidate.source.last_name }} · {{ source_provider }} {{ candidate.source.source_id }} · {% if candidate.bbref_url %}<a href="{{ candidate.bbref_url }}" target="_blank" rel="noopener noreferrer">BBRef {{ candidate.source.bbref_id }}</a>{% endif %}{% if candidate.provider_link %}<br>Retrosheet {{ candidate.provider_link.retro_id }} · MLBAM {{ candidate.provider_link.mlbam_id|default:"Unverified" }} · FanGraphs {{ candidate.provider_link.fangraphs_id|default:"Unverified" }}{% endif %}<br>
                   {{ candidate.source.start_year }}–{{ candidate.source.end_year }} · {{ candidate.position|default:"Position review" }} · final club {{ candidate.club|default:"Unverified" }}
+                  {% if not candidate.player and candidate.leading_positions|length > 1 %}<br><strong>Choose a tied position:</strong> {% for position, games in candidate.leading_positions %}{{ position }} ({{ games }} games){% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}
+                {% endif %}
+                {% if review and candidate.source and candidate.club %}
+                  {% if row.status == 'review' or row.status == 'saved' or row.status == 'held' %}
+                    <br><button type="button" data-choose-player data-choice-bbref="{{ candidate.source.bbref_id }}" data-choice-nabl="{{ candidate.player.pk|default_if_none:'' }}" data-choice-name="{% if candidate.player %}{{ candidate.player.displayname }}{% else %}{{ row.name }}{% endif %}" data-choice-tied="{% if not candidate.player and candidate.leading_positions|length > 1 %}yes{% else %}no{% endif %}">Use this player{% if candidate.player %} · NABL #{{ candidate.player.pk }}{% else %} · create new{% endif %}</button>
+                  {% endif %}
                 {% endif %}
                 {% if candidate.selected and row.status == 'new' %}
-                  <br><label>Proposed NABL display name <input data-display-name value="{{ row.name }}" maxlength="255"></label>
+                  <br><label>Proposed NABL display name <input data-display-name value="{{ row.manual_choice.display_name|default:row.name }}" maxlength="255"></label>
                 {% endif %}
               </div>
             {% empty %}
-              No matching source identity. Verify spelling or obtain source evidence.
+              No matching player found. Check the spelling or find the player on Baseball-Reference.
               {% if row.suggestions %}<p>Similar names: {{ row.suggestions|join:", " }}.</p>{% endif %}
             {% endfor %}
-            {% if row.status == 'review' or row.status == 'card_conflict' or row.status == 'duplicate' %}
-              <details>
-                <summary>Record manual review</summary>
-                <label>Candidate NABL or source ID <input type="text" aria-label="Candidate ID for {{ row.name }}"></label><br>
-                <label>Evidence or correction <textarea rows="2" aria-label="Review evidence for {{ row.name }}"></textarea></label>
-                <p class="muted">Working notes for this browser preview. Further identity verification is required before these rows can be applied.</p>
+            {% if row.status == 'saved' or row.status == 'held' or row.status == 'review' or row.status == 'card_conflict' or row.status == 'duplicate' %}
+              <details {% if row.submitted or row.row_error or row.status == 'review' %}open{% endif %}>
+                <summary>{% if row.status == 'saved' %}Edit saved decision{% else %}Record manual review{% endif %}</summary>
+                {% if row.row_error %}<p role="alert" class="notice">{{ row.row_error }}</p>{% endif %}
+                <label>Baseball-Reference player ID (preferred)
+                  <input type="text" name="bbref" data-bbref-id value="{{ row.manual_choice.bbref|default:row.proposed_bbref }}" maxlength="16" placeholder="e.g. hernaen02" aria-label="Baseball-Reference player ID for {{ row.name }}">
+                </label>
+                <p class="muted">The ID is at the end of the player's Baseball-Reference page address, before .shtml.</p>
+                <label>NABL player ID (optional, if known)
+                  <input type="text" name="nabl_id" data-nabl-id value="{{ row.manual_choice.nabl_id|default_if_none:'' }}" inputmode="numeric" aria-label="NABL player ID for {{ row.name }}">
+                </label><br>
+                {% if row.suggested_explanation %}<p class="candidate"><strong>Explanation provided for the suggested decision</strong><br>{{ row.suggested_explanation }}</p>{% endif %}
+                <label>Additional notes (optional for the suggested decision)
+                  <textarea name="notes" data-notes rows="3" aria-label="Review notes for {{ row.name }}" placeholder="Explain which player this is, or what name, team or position should be changed. You can include a link to the player's profile.">{{ row.manual_choice.notes }}</textarea>
+                </label>
+                {% if review %}<label>Approved display name for a new player <input name="display_name" data-manual-display value="{{ row.manual_choice.display_name|default:row.name }}" maxlength="255"></label><br>
+                {% if not row.proposal or row.proposal.player or row.proposal.leading_positions|length <= 1 %}<label>Position if tied <input name="position" data-position value="{{ row.manual_choice.position }}" maxlength="2" placeholder="C or DH"></label>{% endif %}
+                <p class="muted">The explanation above is saved automatically when you accept the suggested identity. Add notes if you choose a different player. Choose a position if tied. Editing these fields selects the row for saving. <a href="#import-summary">Save selected decisions below the list.</a></p>{% else %}<p class="muted">These notes are temporary until an authorized reviewer saves them.</p>{% endif %}
               </details>
+            {% endif %}
             {% endif %}
           </td>
         </tr>
@@ -67,6 +115,8 @@
       </tbody>
     </table>
   </div>
-  {% include "management_preview/review_summary.html" %}
+  {% if review %}
+    {% include "management_preview/card_review_summary.html" %}
+  {% else %}{% include "management_preview/review_summary.html" %}{% endif %}
 {% endif %}
 {% endblock %}

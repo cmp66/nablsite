@@ -12,8 +12,9 @@ Verify the mirror snapshot with `sha256sum -c files/lahman/2025.sha256` from
 the repository root. Consult the source documentation and licensing terms.
 Existing legacy lowercase extracts are retained for scripts that still use them.
 
-The source covers completed seasons through 2025. A 2026 card-year request
-requires newer evidence. Appearances lists clubs, and the ordered batting,
+The source covers completed seasons through 2025. The APBA preview uses
+[Chadwick and Retrosheet](../identity/README.md) for the pinned 2022, 2025 and
+2026 seasons; Lahman supports other historical seasons and the metadata preview. Appearances lists clubs, and the ordered batting,
 pitching and fielding stints must agree with that club set and each other.
 Current position proposals use individual-position games in the most recent
 MLB season, including designated hitter and pitcher; ties require review.

@@ -1,0 +1,64 @@
+{
+  "chadwick_commit": "836c6e8ad3904d175a6efa858eccc54a59bb8b53",
+  "retrosheet_release": "2026-12-11",
+  "register_sha256": "8aaff1ef999d31947d368f0e72bf6852fb35fcbeb086b6568cb6e234d89bd55f",
+  "seasons": {
+    "2022": {
+      "sha256": "1b3e97f88f916b258437209d614ba11ddcd34a17448582b21fd5cf84ffad9484",
+      "games": 2430,
+      "players": 1495
+    },
+    "2025": {
+      "sha256": "8db919905fc3ac8b5c602547107e250b0d593be6d8a2dc6c4a17e62bdb0fad92",
+      "games": 2430,
+      "players": 1470
+    },
+    "2026": {
+      "sha256": "6d63c69145d9bb09c61299c18c2db3b14d8bb9cf8ff57350c81729ff24d68ed5",
+      "games": 2429,
+      "players": 1472
+    }
+  },
+  "pending_aliases": [
+    {
+      "year": 2026,
+      "name": "Kike Hernandez",
+      "club": "LAN",
+      "bbref": "hernaen02",
+      "uuid": "5de74ef4-8280-462f-80a5-0291adf595db",
+      "evidence": "https://www.mlb.com/dodgers/news/enrique-hernandez-returns-to-dodgers"
+    },
+    {
+      "year": 2026,
+      "name": "A.J. Ewing",
+      "club": "NYN",
+      "bbref": "ewingaj01",
+      "uuid": "22839689-206d-4698-8be7-ca9762260a10",
+      "evidence": "https://www.mlb.com/press-release/mets-extend-outfielder-a-j-ewing"
+    },
+    {
+      "year": 2026,
+      "name": "Peter Fairbanks",
+      "club": "MIA",
+      "bbref": "fairbpe01",
+      "uuid": "78192d4b-e49c-4475-916a-626e99f66f71",
+      "evidence": "https://www.mlb.com/player/pete-fairbanks-664126"
+    },
+    {
+      "year": 2026,
+      "name": "Sung-Mun Song",
+      "club": "SDN",
+      "bbref": "songsu01",
+      "uuid": "1bcfaf3f-4b88-4c88-8134-4805043516cb",
+      "evidence": "https://www.mlb.com/player/sung-mun-song-823550"
+    },
+    {
+      "year": 2026,
+      "name": "Nate Eovaldi",
+      "club": "TEX",
+      "bbref": "eovalna01",
+      "uuid": "a42f41ba-17f4-4cfb-b2e2-c8dea724ae2a",
+      "evidence": "https://www.mlb.com/player/nathan-eovaldi-543135"
+    }
+  ]
+}
