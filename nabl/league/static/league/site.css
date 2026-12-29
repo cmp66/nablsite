@@ -86,6 +86,8 @@ summary { cursor: pointer; color: var(--link); }
 .count, .review-summary { background: var(--surface-raised); border: 1px solid var(--line); border-radius: 6px; padding: .7rem; }
 .count strong { font-size: 1.25rem; }
 tr[data-status=review], tr[data-status=duplicate], tr[data-status=card_conflict] { background: #3a3022; }
+tr[data-status=saved] .status, tr[data-status=applied] .status { color: #86e1b5; }
+tr:target { outline: 2px solid var(--link); outline-offset: -2px; scroll-margin-top: 1rem; }
 .candidate { padding: .5rem; margin: .25rem 0; border-left: 3px solid var(--line); }
 .candidate.selected { border-color: #86e1b5; background: #183b35; }
 .errorlist { color: #ffafb0; }

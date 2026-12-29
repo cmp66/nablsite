@@ -1,0 +1,232 @@
+<section class="review-summary" id="import-summary" aria-labelledby="import-summary-title">
+  <h2 id="import-summary-title">Import summary</h2>
+  {% for message in messages %}<p role="status" class="notice">{{ message }}</p>{% endfor %}
+  {% if review_error %}<p role="alert" class="notice">No changes saved or applied. {{ review_error }}{% if error_line %} <a href="#card-row-{{ error_line }}">Go to row {{ error_line }}</a>{% endif %}</p>{% endif %}
+  <p><strong>{{ applied_count }} of {{ rows|length }} cards applied</strong> · {{ applied_new_count }} new players · {{ applied_existing_count }} existing players</p>
+  <p>{{ remaining_count }} remaining · {{ existing_card_count }} previously existing cards · {{ pending_count }} saved decisions awaiting apply · {{ held_count }} held</p>
+  {% if remaining_count == 0 %}<p role="status">Import complete. All observations have cards.</p>{% endif %}
+  {% if remaining_count %}
+    <p id="selection" aria-live="polite">0 selected</p>
+    <p id="apply-count" aria-live="polite">{{ pending_count }} cards ready to apply.</p>
+    <p id="apply-breakdown" aria-live="polite"></p>
+    <div id="required-decisions" class="notice" role="status" hidden>
+      <strong>Complete the required position choices before saving or applying.</strong>
+      <ul id="required-decision-list"></ul>
+    </div>
+    <details id="selected-decisions" open><summary>Selected decisions to save</summary><ul id="selected-decision-list" style="max-height: 18rem; overflow: auto"></ul></details>
+    <form method="post" action="?review={{ review.pk }}#import-summary" id="decision-form" data-pending-count="{{ pending_count }}">
+      {% csrf_token %}
+      <input type="hidden" name="choices" id="choices">
+      <button type="submit" name="action" value="save" id="save" disabled>Save selected decisions</button>
+      <button type="submit" name="action" value="apply" id="apply" {% if not pending_count %}disabled{% endif %}>Apply {{ pending_count }} changes</button>
+      <button name="action" value="save" id="hold" disabled>Hold selected rows</button>
+      <button name="action" value="save" id="remove" disabled>Remove saved decisions</button>
+    </form>
+  {% endif %}
+</section>
+<script>
+const rows = Array.from(document.querySelectorAll('tr[data-status]'));
+const form = document.getElementById('decision-form');
+const selectedRows = () => rows.filter(row => row.querySelector('input[type=checkbox]:checked'));
+
+function readChoice(row) {
+  const field = selector => row.querySelector(selector)?.value.trim() || '';
+  return {
+    bbref: field('[data-bbref-id]') || row.dataset.bbref,
+    nabl_id: field('[data-nabl-id]'),
+    display_name: field('[data-manual-display]') || field('[data-display-name]'),
+    notes: field('[data-notes]'), position: field('[data-position]')
+  };
+}
+
+function chosenCandidate(row, choice) {
+  return Array.from(row.querySelectorAll('[data-choose-player]'))
+    .find(button => button.dataset.choiceBbref === choice.bbref);
+}
+
+function missingPosition(row, choice) {
+  return chosenCandidate(row, choice)?.dataset.choiceTied === 'yes' && !choice.position;
+}
+
+function describeChoice(row, choice) {
+  const candidate = chosenCandidate(row, choice);
+  const suffix = choice.bbref ? ` · BBRef ${choice.bbref}` : '';
+  if (candidate) {
+    const id = candidate.dataset.choiceNabl;
+    return id
+      ? {kind: 'existing', text: `Add card for ${candidate.dataset.choiceName} (NABL #${id})${suffix}`}
+      : {kind: 'new', text: `Create ${choice.display_name || candidate.dataset.choiceName} and card${suffix}`};
+  }
+  if (choice.bbref === row.dataset.bbref && row.dataset.playerKind === 'existing') {
+    return {kind: 'existing', text: `Add card for existing player${suffix}`};
+  }
+  if (choice.bbref === row.dataset.bbref && row.dataset.playerKind === 'new') {
+    return {kind: 'new', text: `Create ${choice.display_name || row.dataset.reviewLabel} and card${suffix}`};
+  }
+  return {kind: 'manual', text: choice.bbref ? `Verify player${suffix} and add card` : 'Choose a player or enter a Baseball-Reference ID'};
+}
+
+function updateSelection() {
+  if (!form) return;
+  const selected = selectedRows();
+  const pendingCount = Number(form.dataset.pendingCount);
+  const ready = rows.filter(row => row.dataset.status === 'saved' || selected.includes(row));
+  const applyCount = ready.length;
+  document.getElementById('selection').textContent = `${selected.length} selected (${selected.filter(row => row.hidden).length} hidden by filters)`;
+  document.getElementById('apply-count').textContent = `${applyCount} cards selected for apply, including ${pendingCount} saved decisions.`;
+  const breakdown = {existing: 0, new: 0, manual: 0};
+  const list = document.getElementById('selected-decision-list');
+  const requiredList = document.getElementById('required-decision-list');
+  list.replaceChildren();
+  requiredList.replaceChildren();
+  let missingCount = 0;
+  for (const row of ready) {
+    const choice = readChoice(row);
+    const decision = describeChoice(row, choice);
+    breakdown[decision.kind] += 1;
+    if (selected.includes(row)) {
+      const item = document.createElement('li');
+      item.textContent = `${row.dataset.reviewLabel}: ${decision.text}${choice.position ? ` · position ${choice.position}` : ''}`;
+      if (missingPosition(row, choice)) {
+        missingCount += 1;
+        item.textContent += ' · position required';
+        const requiredItem = document.createElement('li');
+        const link = document.createElement('a');
+        link.href = `#card-row-${row.dataset.line}`;
+        link.textContent = `${row.dataset.reviewLabel}: choose position`;
+        link.addEventListener('click', () => {
+          if (row.hidden) {
+            document.getElementById('status-filter').value = '';
+            document.getElementById('row-search').value = '';
+            filterRows();
+          }
+          row.querySelector('[data-position]')?.focus();
+        });
+        requiredItem.append(link);
+        requiredList.append(requiredItem);
+      }
+      list.append(item);
+    }
+  }
+  for (const row of rows) {
+    const preview = row.querySelector('[data-decision-preview]');
+    if (!preview) continue;
+    const choice = readChoice(row);
+    const decision = describeChoice(row, choice);
+    preview.querySelector('[data-decision-text]').textContent = decision.text;
+    let state = row.dataset.status === 'saved' ? 'Saved and ready to apply' : 'Awaiting your decision';
+    if (selected.includes(row)) {
+      state = 'Selected for saving';
+      if (missingPosition(row, choice)) {
+        state += ' · choose a tied position';
+      } else if (row.dataset.status !== 'saved' && !choice.notes && choice.bbref !== row.dataset.suggestedBbref) {
+        state += ' · add an explanation for the changed identity';
+      } else if (row.dataset.status === 'review' && choice.bbref === row.dataset.suggestedBbref) {
+        state += ' · source explanation provided';
+      }
+    }
+    if (!selected.includes(row) && row.dataset.status !== 'saved' && missingPosition(row, choice)) {
+      state = 'Required decision: choose position';
+    }
+    preview.querySelector('[data-decision-state]').textContent = state;
+  }
+  document.getElementById('selected-decisions').hidden = selected.length === 0;
+  document.getElementById('required-decisions').hidden = missingCount === 0;
+  document.getElementById('apply-breakdown').textContent = `${breakdown.existing} existing players · ${breakdown.new} new players · ${breakdown.manual} manual decisions to validate`;
+  const apply = document.getElementById('apply');
+  apply.textContent = `Apply ${applyCount} changes`;
+  apply.disabled = !applyCount || missingCount > 0;
+  const save = document.getElementById('save');
+  save.textContent = `Save ${selected.length} selected decisions`;
+  save.disabled = !selected.length || missingCount > 0;
+  for (const id of ['hold', 'remove']) {
+    document.getElementById(id).disabled = !selected.length;
+  }
+}
+
+function filterRows() {
+  const status = document.getElementById('status-filter').value;
+  const query = document.getElementById('row-search').value.toLowerCase();
+  rows.forEach(row => {
+    row.hidden = (status && row.dataset.status !== status) || !row.textContent.toLowerCase().includes(query);
+  });
+  updateSelection();
+}
+
+document.getElementById('status-filter').addEventListener('change', filterRows);
+document.getElementById('row-search').addEventListener('input', filterRows);
+rows.forEach(row => {
+  const checkbox = row.querySelector('input[type=checkbox]');
+  if (!checkbox) return;
+  checkbox.addEventListener('change', updateSelection);
+  row.addEventListener('input', event => {
+    if (!event.target.matches('[data-bbref-id], [data-nabl-id], [data-notes], [data-position], [data-manual-display], [data-display-name]')) return;
+    if (event.target.matches('[data-bbref-id]')) row.querySelector('[data-nabl-id]').value = '';
+    checkbox.checked = true;
+    updateSelection();
+  });
+  const position = row.querySelector('[data-position]');
+  if (position?.tagName === 'SELECT') {
+    position.addEventListener('change', () => {
+      checkbox.checked = true;
+      updateSelection();
+    });
+  }
+  row.querySelectorAll('[data-choose-player]').forEach(button => {
+    button.addEventListener('click', () => {
+      const identityChanged = row.querySelector('[data-bbref-id]').value !== button.dataset.choiceBbref;
+      row.querySelector('[data-bbref-id]').value = button.dataset.choiceBbref;
+      row.querySelector('[data-nabl-id]').value = button.dataset.choiceNabl;
+      if (identityChanged) row.querySelector('[data-position]').value = '';
+      checkbox.checked = true;
+      row.querySelector('[data-notes]').closest('details').open = true;
+      if (missingPosition(row, readChoice(row))) row.querySelector('[data-position]').focus();
+      else row.querySelector('[data-notes]').focus();
+      updateSelection();
+    });
+  });
+});
+document.getElementById('select-visible').addEventListener('click', () => {
+  rows.filter(row => !row.hidden && ['existing', 'new', 'review'].includes(row.dataset.status)).forEach(row => {
+    row.querySelector('input[type=checkbox]').checked = true;
+  });
+  updateSelection();
+});
+document.getElementById('clear').addEventListener('click', () => {
+  selectedRows().forEach(row => { row.querySelector('input[type=checkbox]').checked = false; });
+  updateSelection();
+});
+if (form) {
+  form.addEventListener('submit', event => {
+    const action = event.submitter.id;
+    if (['apply', 'save'].includes(action) && selectedRows().some(row => missingPosition(row, readChoice(row)))) {
+      event.preventDefault();
+      updateSelection();
+      return;
+    }
+    const choices = {};
+    for (const row of selectedRows()) {
+      const choice = readChoice(row);
+      if (action === 'remove') {
+        choices[row.dataset.line] = {remove: 'yes'};
+        continue;
+      }
+      if (action === 'hold') {
+        choice.hold = 'yes';
+        if (!choice.notes) choice.notes = window.prompt(`Reason for holding ${row.dataset.reviewLabel}:`);
+        if (!choice.notes || !choice.notes.trim()) {
+          event.preventDefault();
+          return;
+        }
+      }
+      choices[row.dataset.line] = choice;
+    }
+    if (action === 'apply' && !window.confirm(`${event.submitter.textContent}? All selected and previously saved decisions will be applied together.`)) {
+      event.preventDefault();
+      return;
+    }
+    document.getElementById('choices').value = JSON.stringify(choices);
+  });
+  updateSelection();
+}
+</script>

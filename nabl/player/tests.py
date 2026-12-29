@@ -14,7 +14,12 @@ from player.identity_services import (
     create_verified_player,
     preview_metadata,
 )
-from player.models import CardedPlayers, PlayerCreationDecision, Players
+from player.models import (
+    CardedPlayers,
+    CardImportReview,
+    PlayerCreationDecision,
+    Players,
+)
 
 
 def snapshot_fixture():
@@ -337,7 +342,7 @@ class ManagementPreviewTests(TestCase):
             b"\xef\xbb\xbfLosAngeles,Will Smith,\r\nHouston,Will Smith,,\r\nUnknown,Will Smith,\r\nAtlanta,Unknown Player,\r\nAtlanta,Unknown Player,\r\n",
         )
         with patch(
-            "player.management_preview.load_current_lahman", return_value=self.snapshot
+            "player.management_preview.load_card_snapshot", return_value=self.snapshot
         ):
             response = self.client.post(
                 "/management/cards/", {"card_year": 2025, "card_list": upload}
@@ -348,8 +353,392 @@ class ManagementPreviewTests(TestCase):
             ["existing_card", "new", "review", "duplicate", "duplicate"],
         )
         self.assertContains(response, "Proposed NABL display name")
+        self.assertContains(response, "Baseball-Reference player ID (preferred)")
+        self.assertContains(response, "NABL player ID (optional, if known)")
+        self.assertContains(
+            response, "Additional notes (optional for the suggested decision)"
+        )
+        self.assertContains(response, "e.g. hernaen02")
+        self.assertNotContains(response, "Evidence or correction")
         self.assertEqual(Players.objects.count(), 1)
         self.assertEqual(CardedPlayers.objects.count(), 1)
+
+    def test_durable_card_review_apply_and_retry(self):
+        import json
+        from unittest.mock import patch
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        with patch(
+            "player.management_preview.load_card_snapshot", return_value=self.snapshot
+        ):
+            response = self.client.post(
+                "/management/cards/",
+                {
+                    "card_year": 2025,
+                    "card_list": SimpleUploadedFile(
+                        "cards.csv", b"LosAngeles,Will Smith\nHouston,Will Smith\n"
+                    ),
+                },
+            )
+            review = response.context["review"]
+            url = f"/management/cards/?review={review.pk}"
+            choices = {
+                "1": {"bbref": "smithwi01"},
+                "2": {"bbref": "smithwi02", "display_name": "Will Smith II"},
+            }
+            self.assertEqual(
+                self.client.post(
+                    url, {"action": "save", "choices": json.dumps(choices)}
+                ).status_code,
+                302,
+            )
+            review.refresh_from_db()
+            self.assertEqual(len(review.decisions), 2)
+            self.assertEqual(CardedPlayers.objects.count(), 0)
+            self.assertContains(
+                self.client.get(url), "2 saved decisions awaiting apply"
+            )
+            self.assertEqual(
+                self.client.post(url, {"action": "apply"}).status_code, 302
+            )
+            review.refresh_from_db()
+            self.assertTrue(
+                all(decision["applied"] for decision in review.decisions.values())
+            )
+            self.assertEqual(CardedPlayers.objects.count(), 2)
+            result = self.client.get(url)
+            self.assertContains(result, "2 of 2 cards applied")
+            self.assertContains(result, "Import complete")
+            self.assertEqual(
+                [row["status"] for row in result.context["rows"]],
+                ["applied", "applied"],
+            )
+            self.assertEqual(result.context["applied_new_count"], 1)
+            self.assertEqual(result.context["applied_existing_count"], 1)
+            self.assertEqual(
+                Players.objects.get(bbrefid="smithwi02").displayname, "Will Smith II"
+            )
+            self.assertEqual(
+                self.client.post(url, {"action": "apply"}).status_code, 302
+            )
+            self.assertEqual(CardedPlayers.objects.count(), 2)
+            repeated = self.client.post(
+                "/management/cards/",
+                {
+                    "card_year": 2025,
+                    "card_list": SimpleUploadedFile(
+                        "cards.csv", b"LosAngeles,Will Smith\nHouston,Will Smith\n"
+                    ),
+                },
+            )
+            self.assertEqual(repeated.context["review"].pk, review.pk)
+            self.assertEqual(CardImportReview.objects.count(), 1)
+
+    def test_manual_team_mismatch_and_stale_review_rollback(self):
+        import json
+        from unittest.mock import patch
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        with patch(
+            "player.management_preview.load_card_snapshot", return_value=self.snapshot
+        ):
+            response = self.client.post(
+                "/management/cards/",
+                {
+                    "card_year": 2025,
+                    "card_list": SimpleUploadedFile(
+                        "cards.csv", b"Atlanta,Will Smith\nLosAngeles,Will Smith\n"
+                    ),
+                },
+            )
+            review = response.context["review"]
+            url = f"/management/cards/?review={review.pk}"
+            choices = {"1": {"bbref": "smithwi02"}, "2": {"bbref": "smithwi01"}}
+            self.assertContains(
+                self.client.post(
+                    url, {"action": "save", "choices": json.dumps(choices)}
+                ),
+                "Explain the manual",
+            )
+            choices["1"]["notes"] = "Printed Atlanta; verified final club Houston."
+            self.assertEqual(
+                self.client.post(
+                    url, {"action": "save", "choices": json.dumps(choices)}
+                ).status_code,
+                302,
+            )
+            CardedPlayers.objects.create(
+                playerid=self.player,
+                season=2025,
+                playername="Different",
+                mlbteam="LosAngeles",
+            )
+            self.assertContains(
+                self.client.post(url, {"action": "apply"}), "cannot add a card"
+            )
+            self.assertEqual(CardedPlayers.objects.count(), 1)
+            self.assertFalse(Players.objects.filter(bbrefid="smithwi02").exists())
+            review.refresh_from_db()
+            self.assertFalse(
+                any(decision.get("applied") for decision in review.decisions.values())
+            )
+
+    def test_apply_selected_with_saved_manual_match(self):
+        import json
+        from unittest.mock import patch
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        with patch(
+            "player.management_preview.load_card_snapshot", return_value=self.snapshot
+        ):
+            response = self.client.post(
+                "/management/cards/",
+                {
+                    "card_year": 2025,
+                    "card_list": SimpleUploadedFile(
+                        "cards.csv", b"Atlanta,Will Smith\nLosAngeles,Will Smith\n"
+                    ),
+                },
+            )
+            url = f"/management/cards/?review={response.context['review'].pk}"
+            self.assertContains(response, "Proposed decision")
+            self.assertContains(response, "Save selected decisions")
+            manual = {"1": {"bbref": "smithwi02"}, "2": {"bbref": "smithwi01"}}
+            invalid_response = self.client.post(
+                url, {"action": "save", "choices": json.dumps(manual)}
+            )
+            self.assertContains(
+                invalid_response,
+                "Row 1 (Will Smith, Atlanta): Explain the manual identity or team decision",
+            )
+            self.assertEqual(
+                invalid_response.context["rows"][0]["manual_choice"]["bbref"],
+                "smithwi02",
+            )
+            self.assertIn("row_error", invalid_response.context["rows"][0])
+            self.assertTrue(
+                all(row["submitted"] for row in invalid_response.context["rows"])
+            )
+            self.assertEqual(CardImportReview.objects.get().decisions, {})
+            manual["1"]["notes"] = "Approved printed Atlanta."
+            result = self.client.post(
+                url, {"action": "save", "choices": json.dumps({"1": manual["1"]})}
+            )
+            self.assertEqual(result.status_code, 302)
+            self.assertTrue(result.url.endswith("#import-summary"))
+            saved = self.client.get(url)
+            self.assertContains(saved, "Decision saved · BBRef smithwi02")
+            self.assertContains(saved, "Create new player Will Smith and card")
+            self.assertContains(saved, "Apply 1 changes")
+            self.assertEqual(
+                [row["status"] for row in saved.context["rows"]], ["saved", "existing"]
+            )
+            invalid = {"2": {"bbref": "missing"}}
+            self.assertContains(
+                self.client.post(
+                    url, {"action": "apply", "choices": json.dumps(invalid)}
+                ),
+                "Enter a unique Baseball-Reference ID",
+            )
+            self.assertEqual(CardedPlayers.objects.count(), 0)
+            selected = {"2": {"bbref": "smithwi01"}}
+            response = self.client.post(
+                url, {"action": "apply", "choices": json.dumps(selected)}, follow=True
+            )
+            self.assertContains(response, "Applied 2 card decisions successfully")
+            self.assertContains(response, "2 of 2 cards applied")
+            self.assertEqual(
+                [row["status"] for row in response.context["rows"]],
+                ["applied", "applied"],
+            )
+            self.assertEqual(response.context["remaining_count"], 0)
+            self.assertEqual(CardedPlayers.objects.count(), 2)
+
+    def test_accept_suggested_alias_without_additional_notes(self):
+        import json
+        from unittest.mock import patch
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        self.snapshot.pending_aliases = {
+            ("W Smith", "LAN", 2025): {
+                "bbref": "smithwi01",
+                "evidence": "https://example.com/identity",
+            }
+        }
+        with patch(
+            "player.management_preview.load_card_snapshot", return_value=self.snapshot
+        ):
+            response = self.client.post(
+                "/management/cards/",
+                {
+                    "card_year": 2025,
+                    "card_list": SimpleUploadedFile(
+                        "cards.csv", b"LosAngeles,W Smith\n"
+                    ),
+                },
+            )
+            review = response.context["review"]
+            self.assertContains(
+                response, "Explanation provided for the suggested decision"
+            )
+            self.assertContains(response, "https://example.com/identity")
+            self.assertEqual(response.context["rows"][0]["proposed_bbref"], "smithwi01")
+            url = f"/management/cards/?review={review.pk}"
+            choices = {"1": {"bbref": "smithwi01", "nabl_id": str(self.player.pk)}}
+            self.assertEqual(
+                self.client.post(
+                    url, {"action": "save", "choices": json.dumps(choices)}
+                ).status_code,
+                302,
+            )
+            review.refresh_from_db()
+            self.assertIn(
+                "https://example.com/identity", review.decisions["1"]["choice"]["notes"]
+            )
+            self.assertEqual(
+                self.client.post(url, {"action": "apply"}).status_code, 302
+            )
+            self.assertEqual(CardedPlayers.objects.get().playerid_id, self.player.pk)
+
+    def test_reviewed_tied_position_is_persisted(self):
+        import json
+        from unittest.mock import patch
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        self.snapshot.positions[("smithwi02", 2025)] = Counter(
+            {"C": 19, "DH": 19, "1B": 1}
+        )
+        with patch(
+            "player.management_preview.load_card_snapshot", return_value=self.snapshot
+        ):
+            response = self.client.post(
+                "/management/cards/",
+                {
+                    "card_year": 2025,
+                    "card_list": SimpleUploadedFile(
+                        "cards.csv", b"Houston,Will Smith\n"
+                    ),
+                },
+            )
+            self.assertContains(response, "Required decision: choose position")
+            self.assertContains(
+                response, '<option value="C" >C (19 games)</option>', html=True
+            )
+            self.assertContains(
+                response, '<option value="DH" >DH (19 games)</option>', html=True
+            )
+            self.assertContains(
+                response,
+                "Complete the required position choices before saving or applying.",
+            )
+            url = f"/management/cards/?review={response.context['review'].pk}"
+            choices = {
+                "1": {
+                    "bbref": "smithwi02",
+                    "position": "1B",
+                }
+            }
+            self.assertContains(
+                self.client.post(
+                    url, {"action": "save", "choices": json.dumps(choices)}
+                ),
+                "Choose a tied leading position",
+            )
+            choices["1"]["position"] = "C"
+            self.assertEqual(
+                self.client.post(
+                    url, {"action": "save", "choices": json.dumps(choices)}
+                ).status_code,
+                302,
+            )
+            saved = CardImportReview.objects.get().decisions["1"]["choice"]
+            self.assertIn("Source-backed proposal", saved["notes"])
+            self.assertIn("smithwi02", saved["notes"])
+            self.assertEqual(saved["reviewed_position"], "C")
+            self.assertEqual(
+                self.client.post(url, {"action": "apply"}).status_code, 302
+            )
+            self.assertEqual(Players.objects.get(bbrefid="smithwi02").position, "C")
+
+    def test_held_decision_is_saved_and_excluded_from_apply(self):
+        import json
+        from unittest.mock import patch
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        with patch(
+            "player.management_preview.load_card_snapshot", return_value=self.snapshot
+        ):
+            response = self.client.post(
+                "/management/cards/",
+                {
+                    "card_year": 2025,
+                    "card_list": SimpleUploadedFile(
+                        "cards.csv", b"LosAngeles,Will Smith\nHouston,Will Smith\n"
+                    ),
+                },
+            )
+            review = response.context["review"]
+            url = f"/management/cards/?review={review.pk}"
+            choices = {
+                "1": {"bbref": "smithwi01"},
+                "2": {
+                    "bbref": "smithwi02",
+                    "hold": "yes",
+                    "notes": "Confirm identity first.",
+                },
+            }
+            self.assertEqual(
+                self.client.post(
+                    url, {"action": "save", "choices": json.dumps(choices)}
+                ).status_code,
+                302,
+            )
+            self.assertContains(self.client.get(url), "1 held")
+            self.assertEqual(
+                self.client.post(url, {"action": "apply"}).status_code, 302
+            )
+            review.refresh_from_db()
+            self.assertTrue(review.decisions["2"]["held"])
+            self.assertFalse(review.decisions["2"].get("applied"))
+            self.assertEqual(CardedPlayers.objects.count(), 1)
+            self.assertFalse(Players.objects.filter(bbrefid="smithwi02").exists())
+
+    def test_view_only_staff_cannot_create_or_open_review(self):
+        from django.contrib.auth import get_user_model
+        from django.contrib.auth.models import Permission
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from unittest.mock import patch
+
+        staff = get_user_model().objects.create_user(
+            username="cards-viewer", is_staff=True
+        )
+        staff.user_permissions.add(
+            *Permission.objects.filter(
+                content_type__app_label="player",
+                codename__in=["view_players", "view_cardedplayers"],
+            )
+        )
+        self.client.force_login(staff)
+        with patch(
+            "player.management_preview.load_card_snapshot", return_value=self.snapshot
+        ):
+            response = self.client.post(
+                "/management/cards/",
+                {
+                    "card_year": 2025,
+                    "card_list": SimpleUploadedFile(
+                        "cards.csv", b"LosAngeles,Will Smith\n"
+                    ),
+                },
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(CardImportReview.objects.count(), 0)
+        self.assertEqual(
+            self.client.post(
+                "/management/cards/?review=1", {"action": "apply"}
+            ).status_code,
+            403,
+        )
 
     def test_pdf_preview_uses_printed_year_and_holds_stale_source(self):
         from unittest.mock import patch
@@ -363,7 +752,7 @@ class ManagementPreviewTests(TestCase):
         with (
             patch("player.management_preview.extract_card_list", return_value=parsed),
             patch(
-                "player.management_preview.load_current_lahman",
+                "player.management_preview.load_card_snapshot",
                 return_value=self.snapshot,
             ),
         ):
@@ -500,3 +889,85 @@ class APBACardPDFTests(SimpleTestCase):
             parse_card_table(corrupted)
         with self.assertRaisesMessage(ValueError, "Unable to read"):
             extract_card_list(b"%PDF-1.4\ninvalid")
+
+
+class RetrosheetPreviewTests(SimpleTestCase):
+    def setUp(self):
+        from player.retrosheet import ProviderLink, RetrosheetSnapshot
+
+        self.snapshot = RetrosheetSnapshot.__new__(RetrosheetSnapshot)
+        self.snapshot.complete_through = 2026
+        self.snapshot.version = "Chadwick pinned / Retrosheet pinned"
+        self.snapshot.clubs = {"LAN", "HOU"}
+        self.person = SourcePlayer(
+            "person-uuid", "smithwi01", "William", "Smith", "William", 2020, 2026
+        )
+        self.snapshot.people = {self.person.source_id: self.person}
+        self.snapshot.by_bbref = {self.person.bbref_id: [self.person]}
+        self.snapshot.links = {
+            self.person.source_id: ProviderLink("smitw001", "100", "200")
+        }
+        self.snapshot.extra_names = {self.person.source_id: {"Will Smith"}}
+        self.snapshot.final_clubs = {"smitw001": "LAN"}
+        self.snapshot.positions = {"smitw001": Counter({"C": 100, "DH": 20})}
+
+    def preview(self, players=(), team="LosAngeles", year=2026):
+        from player.management_preview import card_preview_rows
+
+        return card_preview_rows(
+            self.snapshot, players, [], [(1, team, "Will Smith")], year
+        )[0]
+
+    def test_season_alias_and_provider_links(self):
+        row = self.preview()
+        self.assertEqual(row["status"], "new")
+        self.assertEqual(row["candidates"][0]["provider_link"].retro_id, "smitw001")
+        self.assertIn("/s/smithwi01.shtml", row["candidates"][0]["bbref_url"])
+        self.assertEqual(self.preview(team="Houston")["status"], "review")
+        self.assertEqual(self.preview(year=2027)["status"], "review")
+
+    def test_conflicting_existing_identity_and_position(self):
+        old = SourcePlayer(
+            "old-uuid", "smithwi02", "Will", "Smith", "William", 2000, 2010
+        )
+        self.snapshot.people[old.source_id] = old
+        self.snapshot.by_bbref[old.bbref_id] = [old]
+        player = Players(
+            id=1,
+            firstname="Will",
+            lastname="Smith",
+            displayname="Will Smith",
+            bbrefid=old.bbref_id,
+        )
+        self.assertEqual(self.preview([player])["status"], "review")
+        player.firstname = "Another"
+        player.displayname = "Another Smith"
+        player.fangraphsid = "200"
+        self.assertEqual(self.preview([player])["status"], "review")
+        self.snapshot.positions["smitw001"] = Counter({"C": 50, "DH": 50})
+        self.assertEqual(self.preview()["status"], "review")
+
+    def test_pending_alias_is_visible_but_never_selectable(self):
+        self.snapshot.extra_names[self.person.source_id] = set()
+        self.snapshot.pending_aliases = {
+            ("Will Smith", "LAN", 2026): {
+                "bbref": self.person.bbref_id,
+                "evidence": "https://example.com/identity",
+            }
+        }
+        row = self.preview()
+        self.assertEqual(row["status"], "review")
+        self.assertEqual(row["candidates"][0]["source"], self.person)
+        self.assertFalse(row["candidates"][0]["selected"])
+        self.assertEqual(
+            row["pending_alias"]["evidence"], "https://example.com/identity"
+        )
+
+    def test_checksum_mismatch_rejected(self):
+        from player.retrosheet import verified_archive
+
+        with TemporaryDirectory() as directory:
+            directory = Path(directory)
+            (directory / "source.zip").write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+                verified_archive(directory, "source.zip", "0" * 64)

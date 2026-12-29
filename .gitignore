@@ -142,3 +142,6 @@ files/stats/
 
 # Downloaded Lahman source snapshots (see files/lahman/README.md)
 files/lahman/2025/
+
+# Pinned Chadwick and Retrosheet archives (see files/identity/README.md)
+files/identity/*.zip

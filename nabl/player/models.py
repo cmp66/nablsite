@@ -211,9 +211,32 @@ class PlayerCreationDecision(models.Model):
 
     player = models.OneToOneField(Players, models.PROTECT)
     lahman_id = models.CharField(max_length=32, unique=True, null=True, blank=True)
-    source_provider = models.CharField(max_length=16)
+    source_provider = models.CharField(max_length=32)
     source_reference = models.CharField(max_length=255)
     source_year = models.IntegerField()
     observation = models.JSONField()
     reviewed_by = models.CharField(max_length=255)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class CardImportReview(models.Model):
+    """Durable APBA observations, reviewed selections and application receipts."""
+
+    year = models.PositiveIntegerField()
+    source_details = models.JSONField()
+    source_checksum = models.CharField(max_length=64)
+    source_version = models.CharField(max_length=255)
+    observations = models.JSONField()
+    decisions = models.JSONField(default=dict)
+    uploaded_by = models.CharField(max_length=255)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        permissions = [("apply_card_import", "Can review and apply APBA card imports")]
+        ordering = ["-created_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["year", "source_checksum", "source_version"],
+                name="unique_card_import_source",
+            )
+        ]
